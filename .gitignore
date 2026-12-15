@@ -1,0 +1,28 @@
+# Godot editor/import cache
+.godot/
+.export/
+
+# Local build products and exports
+build/
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+export_credentials.cfg
+
+# Temporary saves and editor files
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Python validation/tooling caches
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# IDE-local state
+.idea/
+.vscode/

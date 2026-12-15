@@ -1,0 +1,96 @@
+class_name BuildingDefinition
+extends Resource
+
+const VALID_ID_CHARACTERS: String = (
+	"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" + "0123456789_."
+)
+
+@export var building_id: StringName = &""
+@export var display_name: String = ""
+@export var description: String = ""
+@export var visual_kind: StringName = &""
+@export var footprint: Vector2 = Vector2(2.4, 2.4)
+@export_range(0.2, 6.0, 0.05) var collision_height: float = 2.0
+@export_range(0.1, 2.0, 0.05) var maximum_surface_variation: float = 0.45
+@export_range(0.25, 2.0, 0.25) var snap_size: float = 0.5
+@export var workstation_id: StringName = &""
+@export var costs: Array[Dictionary] = []
+
+
+func is_valid() -> bool:
+	return (
+		_is_domain_id(building_id, "solarworld.building.")
+		and not display_name.strip_edges().is_empty()
+		and visual_kind in [&"platform", &"screen", &"canopy", &"workbench"]
+		and is_finite(footprint.x)
+		and is_finite(footprint.y)
+		and footprint.x >= 0.6
+		and footprint.y >= 0.6
+		and footprint.x <= 8.0
+		and footprint.y <= 8.0
+		and is_finite(collision_height)
+		and collision_height >= 0.2
+		and collision_height <= 8.0
+		and is_finite(maximum_surface_variation)
+		and maximum_surface_variation >= 0.0
+		and maximum_surface_variation <= 2.0
+		and is_finite(snap_size)
+		and snap_size >= 0.25
+		and snap_size <= 2.0
+		and _workstation_id_is_valid()
+		and _costs_are_valid()
+	)
+
+
+func _workstation_id_is_valid() -> bool:
+	return str(workstation_id).is_empty() or _is_domain_id(workstation_id, "solarworld.station.")
+
+
+func _costs_are_valid() -> bool:
+	if costs.is_empty() or costs.size() > 8:
+		return false
+	var seen: Dictionary = {}
+	for cost in costs:
+		if cost.size() != 2 or not cost.has("item_id") or not cost.has("quantity"):
+			return false
+		var raw_item_id: Variant = cost.get("item_id")
+		var raw_quantity: Variant = cost.get("quantity")
+		if (
+			not _is_text_id(raw_item_id)
+			or not _is_domain_id(StringName(str(raw_item_id)), "solarworld.material.")
+			or not _is_integer(raw_quantity)
+			or int(raw_quantity) < 1
+			or int(raw_quantity) > 999
+		):
+			return false
+		var item_id: StringName = StringName(str(raw_item_id))
+		if seen.has(item_id):
+			return false
+		seen[item_id] = true
+	return true
+
+
+func _is_domain_id(value: StringName, prefix: String) -> bool:
+	var text: String = str(value)
+	if not text.begins_with(prefix) or text.length() > 100:
+		return false
+	var suffix: String = text.trim_prefix(prefix)
+	if suffix.is_empty():
+		return false
+	for character in suffix:
+		if not VALID_ID_CHARACTERS.contains(character):
+			return false
+	return true
+
+
+func _is_text_id(value: Variant) -> bool:
+	return typeof(value) == TYPE_STRING or typeof(value) == TYPE_STRING_NAME
+
+
+func _is_integer(value: Variant) -> bool:
+	if typeof(value) == TYPE_INT:
+		return true
+	if typeof(value) != TYPE_FLOAT:
+		return false
+	var number: float = float(value)
+	return is_finite(number) and absf(number) <= 9007199254740991.0 and floorf(number) == number

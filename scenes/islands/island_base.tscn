@@ -1,0 +1,28 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/island_scene.gd" id="1_island"]
+
+[node name="IslandBase" type="Node3D"]
+script = ExtResource("1_island")
+
+[node name="TerrainVisuals" type="Node3D" parent="."]
+
+[node name="Scenery" type="Node3D" parent="."]
+
+[node name="Landmarks" type="Node3D" parent="."]
+
+[node name="ResourceNodes" type="Node3D" parent="."]
+
+[node name="ResourcePickups" type="Node3D" parent="."]
+
+[node name="PlacedStructures" type="Node3D" parent="."]
+
+[node name="FarmPlots" type="Node3D" parent="."]
+
+[node name="Animals" type="Node3D" parent="."]
+
+[node name="FarmUtilities" type="Node3D" parent="."]
+
+[node name="FarmStorage" type="Node3D" parent="."]
+
+[node name="SpawnPoint" type="Marker3D" parent="."]

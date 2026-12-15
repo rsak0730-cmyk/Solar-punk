@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SoilDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/farming/soil_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+soil_id = &"solarworld.soil.meadow_loam"
+display_name = "Meadow Loam"
+water_retention_multiplier = 1.0
+fertility_multiplier = 1.1

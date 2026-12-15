@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CropDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/farming/crop_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+crop_id = &"solarworld.crop.cloudroot"
+display_name = "Cloudroot"
+seed_item_id = &"solarworld.seed.cloudroot"
+harvest_item_id = &"solarworld.crop_item.cloudroot_bulb"
+harvest_quantity = 2
+growth_seconds = 80.0
+soil_ids = PackedStringArray("solarworld.soil.canopy_loam")
+environment_ids = PackedStringArray("solarworld.environment.sunlit_meadow")
+minimum_sunlight = 0.2
+maximum_sunlight = 0.72
+minimum_temperature_c = 7.0
+maximum_temperature_c = 29.0
+minimum_moisture = 0.08
+minimum_health_for_growth = 20.0

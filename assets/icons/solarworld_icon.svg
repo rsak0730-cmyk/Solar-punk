@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#174c59"/>
+      <stop offset="1" stop-color="#112c3b"/>
+    </linearGradient>
+    <linearGradient id="island" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9be7a5"/>
+      <stop offset="1" stop-color="#31846e"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#sky)"/>
+  <circle cx="184" cy="72" r="31" fill="#ffd878"/>
+  <path d="M25 114c14-17 34-18 48-3 12-25 49-24 59 1 24-12 48 2 50 23H35c-12 0-17-10-10-21Z" fill="#e0f2e4" opacity=".88"/>
+  <path d="M38 160c20-14 48-20 91-18 37 1 70 7 92 21l-25 17-18 39H82l-20-35-24-24Z" fill="url(#island)"/>
+  <path d="m106 153 6 48m29-49-1 50m-43-34h56m-52 17h48" fill="none" stroke="#174c59" stroke-width="5" stroke-linecap="round"/>
+  <path d="M94 151 86 132l-8 19m94 2 9-20 8 20" fill="none" stroke="#d5f4b1" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M95 150h61l9 8H91Z" fill="#3d7281"/>
+  <path d="M91 158h74" stroke="#d1f0d1" stroke-width="3"/>
+  <path d="M107 216h46l-15 20h-17Z" fill="#286f65"/>
+</svg>

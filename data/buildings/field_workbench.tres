@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.field_workbench"
+display_name = "Field Workbench"
+description = "A sturdy hand-powered bench for shaping construction planks."
+visual_kind = &"workbench"
+footprint = Vector2(1.8, 1.35)
+collision_height = 1.05
+maximum_surface_variation = 0.35
+snap_size = 0.45
+workstation_id = &"solarworld.station.field_workbench"
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.wood", "quantity": 4}, {"item_id": &"solarworld.material.stone", "quantity": 2}])

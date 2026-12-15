@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecipeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting/recipe_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+recipe_id = &"solarworld.recipe.forager_meal"
+display_name = "Prepare a Forager Meal"
+description = "Combine a ripe Sunbean Pod with gathered fiber into a nourishing animal treat."
+workstation_id = &"hand"
+ingredients = Array[Dictionary]([{"item_id": &"solarworld.crop_item.sunbean_pod", "quantity": 1}, {"item_id": &"solarworld.material.plant_fiber", "quantity": 1}])
+output_item_id = &"solarworld.food.forager_meal"
+output_quantity = 1

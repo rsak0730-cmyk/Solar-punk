@@ -1,0 +1,2 @@
+# Optional static GDScript parser/linter. Godot engine checks are still required.
+gdtoolkit==4.8.0

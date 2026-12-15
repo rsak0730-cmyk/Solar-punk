@@ -1,0 +1,33 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/camera/camera_manager.gd" id="2_camera_manager"]
+[ext_resource type="Script" path="res://scripts/player/player_character_visual.gd" id="3_character_visual"]
+[ext_resource type="Script" path="res://scripts/inventory/inventory_system.gd" id="4_inventory"]
+
+[sub_resource type="CapsuleShape3D" id="PlayerCollision"]
+radius = 0.36
+height = 1.8
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("PlayerCollision")
+
+[node name="Visual" type="Node3D" parent="."]
+script = ExtResource("3_character_visual")
+
+[node name="CameraManager" type="Node3D" parent="."]
+script = ExtResource("2_camera_manager")
+
+[node name="Camera3D" type="Camera3D" parent="CameraManager"]
+fov = 75.0
+
+[node name="Inventory" type="Node" parent="."]
+script = ExtResource("4_inventory")
+starting_slots = 24
+definition_paths = PackedStringArray("res://data/items/plant_fiber.tres", "res://data/items/wood.tres", "res://data/items/stone.tres", "res://data/items/fiber_cord.tres", "res://data/items/timber_plank.tres", "res://data/items/sunbean_seed.tres", "res://data/items/cloudroot_seed.tres", "res://data/items/sunbean_pod.tres", "res://data/items/cloudroot_bulb.tres", "res://data/items/rainwater_flask.tres", "res://data/items/watering_can.tres", "res://data/items/sunspore_truffle.tres", "res://data/items/forager_meal.tres")

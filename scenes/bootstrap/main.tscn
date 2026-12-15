@@ -1,0 +1,57 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/app_bootstrap.gd" id="1_bootstrap"]
+[ext_resource type="PackedScene" path="res://scenes/player/player_rig.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/foundation_hud.gd" id="3_hud"]
+[ext_resource type="Script" path="res://scripts/ui/mobile_controls.gd" id="4_mobile_controls"]
+[ext_resource type="PackedScene" path="res://scenes/world/world_manager.tscn" id="5_world_manager"]
+[ext_resource type="Script" path="res://scripts/world/cloud_layer.gd" id="6_clouds"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_home"]
+sky_top_color = Color(0.11, 0.32, 0.49, 1)
+sky_horizon_color = Color(0.74, 0.86, 0.83, 1)
+ground_bottom_color = Color(0.08, 0.17, 0.23, 1)
+ground_horizon_color = Color(0.42, 0.63, 0.62, 1)
+
+[sub_resource type="Sky" id="Sky_home"]
+sky_material = SubResource("SkyMaterial_home")
+
+[sub_resource type="Environment" id="Environment_home"]
+background_mode = 2
+sky = SubResource("Sky_home")
+ambient_light_source = 2
+ambient_light_color = Color(0.64, 0.79, 0.77, 1)
+ambient_light_energy = 0.78
+fog_enabled = true
+fog_light_color = Color(0.59, 0.76, 0.75, 1)
+fog_density = 0.0011
+fog_sky_affect = 0.3
+
+[node name="SolarWorld" type="Node3D"]
+script = ExtResource("1_bootstrap")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." groups=["quality_environment"]]
+environment = SubResource("Environment_home")
+
+[node name="Sun" type="DirectionalLight3D" parent="." groups=["quality_shadow_lights"]]
+rotation_degrees = Vector3(-48, -31, 0)
+light_color = Color(1, 0.91, 0.77, 1)
+light_energy = 1.05
+shadow_enabled = true
+directional_shadow_max_distance = 86.0
+
+[node name="WorldManager" parent="." instance=ExtResource("5_world_manager")]
+
+[node name="CloudLayer" type="Node3D" parent="."]
+position = Vector3(0, 5, 0)
+script = ExtResource("6_clouds")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 30
+script = ExtResource("3_hud")
+
+[node name="MobileControls" type="CanvasLayer" parent="." groups=["mobile_controls"]]
+layer = 20
+script = ExtResource("4_mobile_controls")

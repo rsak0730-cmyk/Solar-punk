@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.woven_canopy"
+display_name = "Woven Shade Canopy"
+description = "A small timber frame with a breathable woven roof."
+visual_kind = &"canopy"
+footprint = Vector2(2.4, 2.4)
+collision_height = 2.35
+maximum_surface_variation = 0.4
+snap_size = 0.6
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 3}, {"item_id": &"solarworld.material.fiber_cord", "quantity": 3}])

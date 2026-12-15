@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="AnimalDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/animals/animal_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+species_id = &"solarworld.animal.mossback_forager"
+display_name = "Mossback Forager"
+visual_kind = &"mossback_forager"
+feed_item_id = &"solarworld.food.forager_meal"
+foraged_item_id = &"solarworld.animal_product.sunspore_truffle"
+foraged_quantity = 1
+forage_interval_seconds = 32.0
+hunger_loss_per_minute = 2.4
+feed_satiation = 38.0
+trust_per_feed = 28.0
+condition_recovery_per_feed = 14.0
+minimum_condition_for_forage = 55.0
+minimum_trust_for_forage = 20.0
+minimum_hunger_for_forage = 20.0
+wander_radius = 5.0
+wander_speed = 0.65
+active_simulation_range = 36.0
+maximum_instances_per_island = 8

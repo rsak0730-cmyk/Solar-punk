@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecipeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting/recipe_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+recipe_id = &"solarworld.recipe.timber_plank"
+display_name = "Shape Timber Plank"
+description = "Work gathered wood into a straight construction plank."
+workstation_id = &"solarworld.station.field_workbench"
+ingredients = Array[Dictionary]([{"item_id": &"solarworld.material.wood", "quantity": 2}])
+output_item_id = &"solarworld.material.timber_plank"
+output_quantity = 1

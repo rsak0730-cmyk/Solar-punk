@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.reed_screen"
+display_name = "Reed Privacy Screen"
+description = "A light woven divider framed with locally gathered timber."
+visual_kind = &"screen"
+footprint = Vector2(2.4, 0.6)
+collision_height = 2.15
+maximum_surface_variation = 0.38
+snap_size = 0.6
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 2}, {"item_id": &"solarworld.material.fiber_cord", "quantity": 2}])

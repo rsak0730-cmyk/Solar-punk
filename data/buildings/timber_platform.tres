@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.timber_platform"
+display_name = "Raised Timber Platform"
+description = "A compact modular floor for a small island homestead."
+visual_kind = &"platform"
+footprint = Vector2(2.4, 2.4)
+collision_height = 0.35
+maximum_surface_variation = 0.42
+snap_size = 0.6
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 4}])

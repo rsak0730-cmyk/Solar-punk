@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="IslandDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/island_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+island_id = &"solarworld.island.solstice_reach"
+display_name = "Solstice Reach"
+content_type = &"handcrafted"
+seed = 41732026
+generator_version = 1
+half_extents = Vector2(21, 16)
+environment_id = &"solarworld.environment.sunlit_meadow"
+ambient_sunlight = 0.86
+ambient_temperature_c = 21.0
+angular_segments = 112
+radial_rings = 32
+grass_instance_count = 720
+flower_instance_count = 112
+spawn_position = Vector2(0, 8.2)
+wayfinder_position = Vector2(-2.4, -1.2)
+tree_sites = PackedVector2Array(-13.0, -7.0, -15.0, 0.0, -12.0, 8.0, -8.0, 11.0, -6.0, -11.0, 5.0, -11.0, 10.0, -8.0, 14.0, -1.0, 12.0, 8.0, 5.0, 11.0, -2.0, -12.0, 17.0, 5.0)
+rock_sites = PackedVector2Array(-17.0, -5.0, -18.0, 4.0, -11.0, 12.0, -4.0, -13.0, 4.0, -14.0, 16.0, -6.0, 18.0, 2.0, 12.0, 12.0, 0.0, 12.0, -17.0, 8.0, 7.0, 13.0, 17.0, -1.0)
+harvestable_tree_site_indices = PackedInt32Array(0, 2, 7, 8)
+harvestable_rock_site_indices = PackedInt32Array(0, 2, 6, 8)
+plant_fiber_sites = PackedVector2Array(-8.0, -2.0, -3.0, 5.0, 7.0, -4.0, 13.0, 5.0, -2.0, -9.0)
+animal_sites = PackedVector2Array(11.0, -2.0)

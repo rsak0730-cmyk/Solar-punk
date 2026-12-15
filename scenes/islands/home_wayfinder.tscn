@@ -1,0 +1,131 @@
+[gd_scene load_steps=12 format=3]
+
+[sub_resource type="CylinderMesh" id="StonePlinthMesh"]
+top_radius = 1.55
+bottom_radius = 1.72
+height = 0.24
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StonePlinthMaterial"]
+albedo_color = Color(0.63, 0.62, 0.53, 1)
+roughness = 0.96
+
+[sub_resource type="CylinderMesh" id="TimberDeckMesh"]
+top_radius = 1.22
+bottom_radius = 1.22
+height = 0.12
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="TimberMaterial"]
+albedo_color = Color(0.39, 0.27, 0.17, 1)
+roughness = 0.88
+
+[sub_resource type="CylinderMesh" id="TimberPostMesh"]
+top_radius = 0.105
+bottom_radius = 0.16
+height = 2.65
+radial_segments = 7
+
+[sub_resource type="CylinderMesh" id="SailCanopyMesh"]
+top_radius = 0.36
+bottom_radius = 1.42
+height = 0.34
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="SailMaterial"]
+albedo_color = Color(0.28, 0.54, 0.43, 1)
+roughness = 0.92
+
+[sub_resource type="SphereMesh" id="SunLensMesh"]
+radial_segments = 10
+rings = 5
+radius = 0.33
+height = 0.66
+
+[sub_resource type="StandardMaterial3D" id="SunLensMaterial"]
+albedo_color = Color(1, 0.75, 0.34, 1)
+emission_enabled = true
+emission = Color(1, 0.47, 0.12, 1)
+emission_energy_multiplier = 1.3
+roughness = 0.45
+
+[sub_resource type="CylinderShape3D" id="PlinthCollision"]
+radius = 1.65
+height = 0.3
+
+[sub_resource type="CapsuleShape3D" id="PostCollision"]
+radius = 0.18
+height = 2.8
+
+[node name="HomeWayfinder" type="Node3D"]
+
+[node name="StonePlinth" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.12, 0)
+mesh = SubResource("StonePlinthMesh")
+material_override = SubResource("StonePlinthMaterial")
+
+[node name="TimberDeck" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.28, 0)
+mesh = SubResource("TimberDeckMesh")
+material_override = SubResource("TimberMaterial")
+
+[node name="PillarNorthWest" type="MeshInstance3D" parent="."]
+position = Vector3(-1.08, 1.62, -1.08)
+mesh = SubResource("TimberPostMesh")
+material_override = SubResource("TimberMaterial")
+
+[node name="PillarNorthEast" type="MeshInstance3D" parent="."]
+position = Vector3(1.08, 1.62, -1.08)
+mesh = SubResource("TimberPostMesh")
+material_override = SubResource("TimberMaterial")
+
+[node name="PillarSouthWest" type="MeshInstance3D" parent="."]
+position = Vector3(-1.08, 1.62, 1.08)
+mesh = SubResource("TimberPostMesh")
+material_override = SubResource("TimberMaterial")
+
+[node name="PillarSouthEast" type="MeshInstance3D" parent="."]
+position = Vector3(1.08, 1.62, 1.08)
+mesh = SubResource("TimberPostMesh")
+material_override = SubResource("TimberMaterial")
+
+[node name="SailCanopy" type="MeshInstance3D" parent="."]
+position = Vector3(0, 3.04, 0)
+mesh = SubResource("SailCanopyMesh")
+material_override = SubResource("SailMaterial")
+
+[node name="SunLens" type="MeshInstance3D" parent="."]
+position = Vector3(0, 3.42, 0)
+mesh = SubResource("SunLensMesh")
+material_override = SubResource("SunLensMaterial")
+
+[node name="WarmWayfinderLight" type="OmniLight3D" parent="."]
+position = Vector3(0, 3.42, 0)
+light_color = Color(1, 0.69, 0.34, 1)
+light_energy = 0.65
+omni_range = 8.0
+shadow_enabled = false
+
+[node name="Collision" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="PlinthShape" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0, 0.12, 0)
+shape = SubResource("PlinthCollision")
+
+[node name="NorthWestPostShape" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.08, 1.62, -1.08)
+shape = SubResource("PostCollision")
+
+[node name="NorthEastPostShape" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.08, 1.62, -1.08)
+shape = SubResource("PostCollision")
+
+[node name="SouthWestPostShape" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.08, 1.62, 1.08)
+shape = SubResource("PostCollision")
+
+[node name="SouthEastPostShape" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.08, 1.62, 1.08)
+shape = SubResource("PostCollision")

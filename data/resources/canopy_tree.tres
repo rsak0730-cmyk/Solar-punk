@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ResourceNodeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/interaction/resource_node_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+resource_id = &"solarworld.resource.canopy_tree"
+display_name = "Canopy Tree"
+item_id = &"solarworld.material.wood"
+quantity_per_harvest = 3
+harvest_uses = 2
+visual_style = "tree"

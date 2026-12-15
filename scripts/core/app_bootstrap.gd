@@ -1,0 +1,413 @@
+extends Node3D
+
+const ACTIVE_SAVE_SLOT: int = 1
+const DIRTY_CHECK_INTERVAL_SECONDS: float = 0.75
+
+var _dirty_check_elapsed: float = 0.0
+var _last_recorded_position: Vector3 = Vector3.ZERO
+var _last_recorded_camera: Dictionary = {}
+var _save_manager: Node
+var _construction_system: ConstructionSystem
+var _crafting_system: CraftingSystem
+var _farming_system: FarmingSystem
+var _animal_system: AnimalSystem
+var _active_craft_station_id: StringName = &"hand"
+
+@onready var _player: PlayerController = $Player
+@onready var _hud: FoundationHUD = $HUD
+@onready var _world_manager: WorldManager = $WorldManager
+
+
+func _ready() -> void:
+	_save_manager = get_node_or_null("/root/SaveManager")
+	if not is_instance_valid(_save_manager):
+		push_error("AppBootstrap requires the local SaveManager autoload.")
+		return
+	_setup_building_and_crafting()
+	_setup_farming_and_animals()
+	_hud.manual_save_requested.connect(_save_now)
+	if _save_manager.has_signal("save_completed"):
+		_save_manager.connect("save_completed", Callable(self, "_on_save_completed"))
+	if _save_manager.has_signal("save_failed"):
+		_save_manager.connect("save_failed", Callable(self, "_on_save_failed"))
+	if _save_manager.has_signal("save_recovered"):
+		_save_manager.connect("save_recovered", Callable(self, "_on_save_recovered"))
+	_world_manager.world_state_changed.connect(Callable(_save_manager, "mark_dirty"))
+	_world_manager.active_island_changed.connect(_on_active_island_changed)
+	_save_manager.call("set_active_slot", ACTIVE_SAVE_SLOT)
+	_world_manager.place_player_at_active_spawn(_player)
+	_on_active_island_changed(_world_manager.get_active_island_id())
+	var load_result: Dictionary = _save_manager.call("load_slot", ACTIVE_SAVE_SLOT)
+	if bool(load_result.get("ok", false)):
+		_restore_snapshot(load_result.get("data", {}))
+		if bool(load_result.get("recovered_from_backup", false)):
+			_hud.show_notice("Recovered the previous verified save. Save again to replace it.")
+	elif not bool(load_result.get("missing", false)):
+		_hud.show_notice(
+			"Save could not be loaded: %s" % str(load_result.get("error", "unknown error"))
+		)
+	else:
+		_hud.show_notice("Foundation preview ready. F5 or Save writes slot 1 locally.")
+	_save_manager.call("set_snapshot_provider", Callable(self, "_capture_snapshot"))
+	_player.inventory.inventory_changed.connect(_on_inventory_changed)
+	_save_manager.call("set_autosave_interval", 60.0)
+	_save_manager.call("set_autosave_enabled", true)
+	_record_current_state()
+
+
+func _setup_building_and_crafting() -> void:
+	_construction_system = ConstructionSystem.new()
+	_construction_system.name = "ConstructionSystem"
+	add_child(_construction_system)
+	if not _construction_system.configure(_player, _world_manager):
+		_hud.show_notice("Building definitions could not be loaded; construction is disabled.")
+		return
+	_crafting_system = CraftingSystem.new()
+	_crafting_system.name = "CraftingSystem"
+	add_child(_crafting_system)
+	_hud.set_available_buildings(_construction_system.get_buildings())
+	_hud.build_requested.connect(_on_build_requested)
+	_player.build_mode_requested.connect(_on_build_requested)
+	_hud.craft_requested.connect(_on_craft_requested)
+	_player.craft_requested.connect(_on_craft_requested)
+	_hud.building_selected.connect(_construction_system.select_building)
+	_hud.placement_mode_selected.connect(_construction_system.set_placement_mode)
+	_hud.rotate_requested.connect(_construction_system.rotate_selected)
+	_hud.placement_confirm_requested.connect(_on_placement_confirm_requested)
+	_hud.dismantle_mode_toggled.connect(_construction_system.set_dismantle_mode)
+	_hud.dismantle_confirm_requested.connect(_on_dismantle_confirm_requested)
+	_hud.build_cancel_requested.connect(_construction_system.cancel_build_mode)
+	_hud.recipe_selected.connect(_on_recipe_selected)
+	_hud.craft_confirm_requested.connect(_on_craft_confirm_requested)
+	_hud.craft_cancel_requested.connect(_on_craft_cancel_requested)
+	_hud.craft_station_requested.connect(_on_craft_station_requested)
+	_construction_system.build_mode_changed.connect(_hud.show_build_panel)
+	_construction_system.construction_state_changed.connect(_hud.update_construction_state)
+	_construction_system.action_completed.connect(_hud.show_feedback)
+
+
+func _setup_farming_and_animals() -> void:
+	_farming_system = FarmingSystem.new()
+	_farming_system.name = "FarmingSystem"
+	add_child(_farming_system)
+	if not _farming_system.configure(_player, _world_manager):
+		_hud.show_notice("Farm definitions or inventory items could not be loaded.")
+		return
+	_animal_system = AnimalSystem.new()
+	_animal_system.name = "AnimalSystem"
+	add_child(_animal_system)
+	if not _animal_system.configure(_player, _world_manager):
+		_hud.show_notice("Animal services could not be loaded; farming remains available.")
+		_animal_system = null
+	_hud.set_farming_options(
+		_farming_system.get_crops(),
+		_farming_system.get_soils(),
+		_farming_system.selected_crop_id,
+		_farming_system.selected_soil_id
+	)
+	_farming_system.farm_state_changed.connect(_hud.update_farming_state)
+	_farming_system.action_completed.connect(_hud.show_feedback)
+	_hud.update_farming_state(_farming_system.get_current_state())
+	_hud.farm_panel_toggled.connect(_on_farm_panel_toggled)
+	_player.farm_panel_requested.connect(_hud.toggle_farm_panel)
+	_hud.farm_crop_selected.connect(_farming_system.set_selected_crop)
+	_hud.farm_soil_selected.connect(_farming_system.set_selected_soil)
+	_hud.farm_prepare_requested.connect(_on_farm_prepare_requested)
+	_hud.farm_plant_requested.connect(_on_farm_plant_requested)
+	_hud.farm_water_requested.connect(_on_farm_water_requested)
+	_hud.farm_remove_crop_requested.connect(_on_farm_remove_crop_requested)
+	_hud.farm_remove_plot_requested.connect(_on_farm_remove_plot_requested)
+	_hud.farm_starter_pack_requested.connect(_on_farm_starter_pack_requested)
+	_hud.farm_store_requested.connect(_on_farm_store_requested)
+	_hud.farm_withdraw_requested.connect(_on_farm_withdraw_requested)
+	_hud.animal_invite_requested.connect(_on_animal_invite_requested)
+
+
+func _on_farm_panel_toggled(opened: bool) -> void:
+	if is_instance_valid(_farming_system):
+		_farming_system.set_panel_open(opened)
+	if not opened:
+		return
+	if is_instance_valid(_construction_system):
+		_construction_system.cancel_build_mode()
+	if is_instance_valid(_crafting_system):
+		_crafting_system.cancel_pending_craft()
+	if is_instance_valid(_hud):
+		_hud.hide_crafting_panel()
+
+
+func _handle_farm_result(result: Dictionary) -> void:
+	if bool(result.get("ok", false)):
+		var feedback: String = str(result.get("feedback", result.get("message", "")))
+		if not feedback.is_empty():
+			_hud.show_feedback(feedback)
+		return
+	_hud.show_feedback(str(result.get("error", "Farm action could not be completed.")))
+
+
+func _on_farm_prepare_requested() -> void:
+	_handle_farm_result(_farming_system.prepare_plot_at_aim())
+
+
+func _on_farm_plant_requested() -> void:
+	_handle_farm_result(_farming_system.plant_selected_crop())
+
+
+func _on_farm_water_requested() -> void:
+	_handle_farm_result(_farming_system.water_target_plot())
+
+
+func _on_farm_remove_crop_requested() -> void:
+	_handle_farm_result(_farming_system.remove_crop())
+
+
+func _on_farm_remove_plot_requested() -> void:
+	_handle_farm_result(_farming_system.remove_plot())
+
+
+func _on_farm_starter_pack_requested() -> void:
+	_handle_farm_result(_farming_system.claim_starter_pack())
+
+
+func _on_farm_store_requested() -> void:
+	_handle_farm_result(_farming_system.deposit_farm_items())
+
+
+func _on_farm_withdraw_requested() -> void:
+	_handle_farm_result(_farming_system.withdraw_farm_items())
+
+
+func _on_animal_invite_requested(species_id: StringName) -> void:
+	if not is_instance_valid(_animal_system):
+		_hud.show_feedback("Animal services are unavailable.")
+		return
+	_handle_farm_result(_animal_system.invite_near_player(species_id))
+
+
+func _process(delta: float) -> void:
+	_dirty_check_elapsed += delta
+	if _dirty_check_elapsed < DIRTY_CHECK_INTERVAL_SECONDS:
+		return
+	_dirty_check_elapsed = 0.0
+	var camera_state: Dictionary = _player.camera_manager.get_camera_state()
+	var position_changed: bool = (
+		_player.global_position.distance_squared_to(_last_recorded_position) > 0.04
+	)
+	var camera_changed: bool = (
+		(
+			absf(float(camera_state.get("yaw", 0.0)) - float(_last_recorded_camera.get("yaw", 0.0)))
+			> 0.04
+		)
+		or (
+			absf(
+				(
+					float(camera_state.get("pitch", 0.0))
+					- float(_last_recorded_camera.get("pitch", 0.0))
+				)
+			)
+			> 0.04
+		)
+		or str(camera_state.get("mode", "")) != str(_last_recorded_camera.get("mode", ""))
+	)
+	if (position_changed or camera_changed) and is_instance_valid(_save_manager):
+		_save_manager.call("mark_dirty")
+		_record_current_state()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("farm_panel") and not (event is InputEventKey and event.echo):
+		_hud.toggle_farm_panel()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("manual_save") and not (event is InputEventKey and event.echo):
+		_save_now()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if is_instance_valid(_save_manager) and bool(_save_manager.get("has_unsaved_changes")):
+			_save_now()
+
+
+func _capture_snapshot() -> Dictionary:
+	var player_position: Vector3 = _player.global_position
+	return {
+		"schema": 3,
+		"scene_id": "solarworld.solstice_reach",
+		"world": _world_manager.serialize_state(),
+		"player":
+		{
+			"position": [player_position.x, player_position.y, player_position.z],
+			"camera": _player.camera_manager.get_camera_state(),
+		},
+		"inventory": _player.inventory.serialize_state(),
+	}
+
+
+func _restore_snapshot(data: Variant) -> void:
+	if not data is Dictionary:
+		return
+	var has_world_state: bool = data.has("world")
+	var world_data: Variant = data.get("world", null)
+	if has_world_state and not _world_manager.can_restore_state(world_data):
+		_hud.show_notice(
+			"World save did not match this build; no saved gameplay state was applied."
+		)
+		return
+	var has_inventory_state: bool = data.has("inventory")
+	var inventory_data: Variant = data.get("inventory", null)
+	if has_inventory_state and not _player.inventory.can_restore_state(inventory_data):
+		_hud.show_notice("Saved inventory was invalid; no saved gameplay state was applied.")
+		return
+	if has_world_state and not _world_manager.restore_state(world_data):
+		_hud.show_notice("World save could not be restored; no saved gameplay state was applied.")
+		return
+	if has_inventory_state:
+		var inventory_result: Dictionary = _player.inventory.restore_state(inventory_data)
+		if not bool(inventory_result.get("ok", false)):
+			_hud.show_notice(
+				(
+					"Saved inventory could not be restored: %s"
+					% str(inventory_result.get("error", "invalid data"))
+				)
+			)
+			return
+	else:
+		# Pre-M3 saves have no inventory/resource payload; load their authored defaults.
+		_player.inventory.reset_to_defaults()
+	_world_manager.place_player_at_active_spawn(_player)
+	var player_data: Variant = data.get("player", {})
+	if not player_data is Dictionary:
+		return
+	var raw_position: Variant = player_data.get("position", [])
+	if raw_position is Array and raw_position.size() == 3:
+		if (
+			_is_number(raw_position[0])
+			and _is_number(raw_position[1])
+			and _is_number(raw_position[2])
+		):
+			var candidate_position := Vector3(
+				float(raw_position[0]), float(raw_position[1]), float(raw_position[2])
+			)
+			if _world_manager.is_position_within_active_island(candidate_position):
+				_player.global_position = candidate_position
+				_player.velocity = Vector3.ZERO
+	var camera_data: Variant = player_data.get("camera", {})
+	if camera_data is Dictionary:
+		_player.camera_manager.restore_camera_state(camera_data)
+
+
+func _on_build_requested() -> void:
+	if is_instance_valid(_crafting_system):
+		_crafting_system.cancel_pending_craft()
+	_hud.hide_crafting_panel()
+	if is_instance_valid(_construction_system):
+		_construction_system.toggle_build_mode()
+
+
+func _on_craft_requested() -> void:
+	if not is_instance_valid(_crafting_system) or not is_instance_valid(_construction_system):
+		_hud.show_notice("Crafting services are unavailable.")
+		return
+	if _construction_system.is_build_mode_active:
+		_construction_system.cancel_build_mode()
+	_open_crafting_panel(_construction_system.get_nearby_station_id())
+
+
+func _on_craft_station_requested(station_id: StringName) -> void:
+	if not is_instance_valid(_crafting_system) or not is_instance_valid(_construction_system):
+		return
+	if _construction_system.get_nearby_station_id() != station_id:
+		_hud.show_notice("Move closer to the workbench to use it.")
+		return
+	if _construction_system.is_build_mode_active:
+		_construction_system.cancel_build_mode()
+	_open_crafting_panel(station_id)
+
+
+func _open_crafting_panel(station_id: StringName) -> void:
+	if is_instance_valid(_crafting_system):
+		_crafting_system.cancel_pending_craft()
+	_active_craft_station_id = station_id
+	var recipes: Array[RecipeDefinition] = _crafting_system.get_available_recipes(station_id)
+	_hud.show_crafting_panel(station_id, recipes)
+
+
+func _on_recipe_selected(recipe_id: StringName) -> void:
+	var result: Dictionary = _crafting_system.begin_craft(
+		recipe_id, _player.inventory, _active_craft_station_id
+	)
+	_hud.set_craft_selection_result(result)
+
+
+func _on_craft_confirm_requested() -> void:
+	var station_id: StringName = _construction_system.get_nearby_station_id()
+	var result: Dictionary = _crafting_system.confirm_pending_craft(station_id)
+	if bool(result.get("ok", false)):
+		var item_id: StringName = StringName(str(result.get("item_id", "")))
+		var definition: ItemDefinition = _player.inventory.get_definition(item_id)
+		var item_name: String = definition.display_name if definition != null else str(item_id)
+		result["message"] = "%d %s crafted." % [int(result.get("quantity", 0)), item_name]
+	_hud.set_craft_result(result)
+
+
+func _on_craft_cancel_requested() -> void:
+	if is_instance_valid(_crafting_system):
+		_crafting_system.cancel_pending_craft()
+
+
+func _on_placement_confirm_requested() -> void:
+	var result: Dictionary = _construction_system.confirm_placement()
+	if not bool(result.get("ok", false)):
+		_hud.show_feedback(str(result.get("error", "Placement failed.")))
+
+
+func _on_dismantle_confirm_requested() -> void:
+	var result: Dictionary = _construction_system.confirm_dismantle()
+	if not bool(result.get("ok", false)):
+		_hud.show_feedback(str(result.get("error", "Dismantling failed.")))
+
+
+func _record_current_state() -> void:
+	_last_recorded_position = _player.global_position
+	_last_recorded_camera = _player.camera_manager.get_camera_state()
+
+
+func _save_now() -> void:
+	if not is_instance_valid(_save_manager):
+		_hud.show_notice("Save service is unavailable; changes have not been saved.")
+		return
+	var result: Dictionary = _save_manager.call("save_current")
+	if not bool(result.get("ok", false)):
+		_hud.show_notice("Save failed: %s" % str(result.get("error", "unknown error")))
+
+
+func _on_save_completed(slot: int, _saved_at_unix: int) -> void:
+	_hud.show_notice("Saved safely to local slot %d." % slot)
+	_record_current_state()
+
+
+func _on_save_failed(_slot: int, message: String) -> void:
+	_hud.show_notice("Save failed: %s" % message)
+
+
+func _on_save_recovered(_slot: int, _source_path: String, _reason: String) -> void:
+	_hud.show_notice("Primary save was invalid; loaded the verified backup.")
+
+
+func _on_inventory_changed(_owner_id: StringName, _revision: int) -> void:
+	if is_instance_valid(_save_manager):
+		_save_manager.call("mark_dirty")
+
+
+func _on_active_island_changed(island_id: StringName) -> void:
+	var island: IslandScene = _world_manager.get_active_island()
+	if island != null:
+		_hud.set_world_name(island.definition.display_name, island_id)
+
+
+func _is_number(value: Variant) -> bool:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return false
+	return is_finite(float(value))
