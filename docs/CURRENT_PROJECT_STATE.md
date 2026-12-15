@@ -1,6 +1,6 @@
 # Current Project State
 
-Last updated: 2026-12-14 after the read-only history-recovery review. **M5 remains at human review and is not accepted.** The latest prior baseline-preparation report records passing engine-independent checks, including all 25 Python tests, the project validator, formatting of 51 GDScript files, and lint; these results were not rerun during this documentation-only recovery. Official GitHub metadata for Godot `4.8-stable` was verified, but outbound restrictions blocked official asset retrieval. SourceForge was not contacted because it is outside the allowlist; no request was sent, no mirror archive or manifest was downloaded, and the SHA-512 manifest was never independently verified. No fresh M5 Godot runtime checks were run. Earlier custom-headless results remain historical only and do not establish official release/export, visual, Android/device, or physical-touch acceptance. The original checkout's history discrepancy was preserved; the verified remote baseline and missing-commit result are recorded below. See [`REPOSITORY_BASELINE.md`](REPOSITORY_BASELINE.md) and [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md). Stop at M5 human review; do not start M6.
+Last updated: 2026-12-14 after the M5 validation follow-up. **M5 remains unaccepted; continue work only within M5.** Fresh project validation, all 25 Python tests, GDScript formatting of 51 files, and lint passed. A custom headless editor built from the GitHub-verified Godot `4.8-stable` source commit passed project import, a 120-frame main-scene smoke, and all seven Godot suites. This custom build is not the official release binary. Official editor/templates/manifest bytes remain unobtained because approved GitHub release URLs redirect to `objects.githubusercontent.com`; Dropbox filename searches found no alternate artifact. No official archive checksum or SHA-512 manifest entry was verified. Rendered visual QA, Android export, and physical touch/device acceptance remain open because no display, Android toolchain, templates, emulator, or device is available. The original checkout's history discrepancy remains preserved; the verified baseline and missing-commit details are below. See [`REPOSITORY_BASELINE.md`](REPOSITORY_BASELINE.md) and [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md). Do not start M6.
 
 ## Project baseline and history provenance
 
@@ -23,8 +23,8 @@ Last updated: 2026-12-14 after the read-only history-recovery review. **M5 remai
 - `scripts/world/island_farm_runtime.gd` owns original soil/crop catalogues, plots, animal instances, safe placement, starter-pack state, and M5 preflight/restore; `IslandScene` delegates M5 runtime state. Island runtime schema and SaveManager envelope versions remain unchanged.
 - Two soil resources and two crops support stable-ID plots, fiber-cost preparation, planting, growth/health/moisture, finite flask watering and cistern water, harvest pickups, Farm Basket storage, and a one-time persisted starter kit.
 - One original Mossback Forager species has simple wander/rooting, hunger/condition/trust, invitation costs and safe placement, feeding, truffle discovery/collection, stable identity, and persisted state. A Forager Meal is a hand-crafting recipe used for care; there is no player hunger/thirst or cooking-station system.
-- A Farm HUD panel routes plot and animal actions through keyboard F and a mobile FARM button. Human review, visual/mobile usability, physical safe-area and multitouch testing remain open.
-- Prior test records describe crop transitions, conservation/capacity, animal care/invitation, storage, save/load, malformed input, M2/M3/M4 compatibility, and farm-aware construction placement. The Godot suite is **not currently rerunnable** because the temporary executable/source tree is absent; the earlier results are historical only.
+- A Farm HUD panel routes plot and animal actions through keyboard F and a mobile FARM button. Rendered visual/mobile usability review, physical safe-area and multitouch testing remain open.
+- Fresh M5 headless validation with custom source-built Godot `4.8.stable.custom_build.6b1d9928d` passed editor import, the 120-frame main-scene smoke, and all seven suites, including crop transitions, conservation/capacity, animal care/invitation, storage, save/load, malformed input, M2/M3/M4 compatibility, and farm-aware placement. This is not official-release evidence; the official binary remains blocked.
 - Not implemented/verified: source-complete crop/species/recipe catalogues, weather/offline growth, automated irrigation, player survival effects, Android/device behavior, visual review, physical multitouch, and performance.
 
 ## M3 foundation retained
@@ -35,9 +35,16 @@ Last updated: 2026-12-14 after the read-only history-recovery review. **M5 remai
 
 ## Validation and release-availability record
 
+### Current M5 follow-up — 2026-12-14
+
+- Fresh `python3 tools/validate_project.py`: **PASS**; Python unittest discovery: **25 PASS**; `gdformat --check scripts tests/godot`: **51 files unchanged**; `gdlint scripts tests/godot`: **PASS**.
+- Verified upstream source commit `6b1d9928daae3867beddb1110a99468b4b09cf34` produced the custom headless editor `4.8.stable.custom_build.6b1d9928d`. Project import, 120-frame smoke, and all seven GDScript suites exited 0. This is a source-derived custom build, not the official release binary or export template.
+- Official download metadata is available, but the official assets/manifest could not be retrieved from the allowed network routes; release URLs redirect to `objects.githubusercontent.com`. Dropbox searches found no matching archive. No official archive or SHA-512 manifest content/checksum was independently verified.
+- No rendered visual session or physical Android/touch QA was possible: no display server/Xvfb, official templates, Android SDK/JDK/NDK, `adb`, emulator, or device. Automated headless mobile-control/layout assertions passed but are not a substitute.
+
 ### Latest prior baseline-preparation report — engine-independent checks
 
-The latest prior baseline-preparation report records the following checks as passing. They are historical report results and were **not rerun during this documentation-only recovery**.
+The latest prior baseline-preparation report records the following checks as passing. They were historical and **not rerun during that earlier documentation-only recovery**; current follow-up results are recorded above.
 
 | Check | Reported result | Evidence boundary |
 |---|---|---|
@@ -52,13 +59,12 @@ The latest prior baseline-preparation report records the following checks as pas
 | Check / artifact | Result | Evidence / limitation |
 |---|---|---|
 | Official Godot `4.8-stable` release metadata | **VERIFIED** | Read-only GitHub API metadata lists the official editor, matching templates, and SHA-512 manifest asset; metadata is not file content. |
-| Official editor/template downloads | **BLOCKED / NOT OBTAINED** | GitHub release-asset download attempts ended with EOF after redirecting outside the outbound allowlist; the official download-endpoint probe returned curl exit 35 (`SSL_ERROR_SYSCALL`). |
-| SourceForge access | **NOT CONTACTED** | SourceForge is outside the outbound allowlist; access was blocked before any request was sent. |
-| Godot mirror archive / SHA-512 manifest | **NOT DOWNLOADED / NOT VERIFIED** | No mirror archive or manifest was downloaded; SHA-512 was never independently verified. |
-| Fresh M5 Godot runtime checks | **NOT RUN** | No fresh editor import, main-scene smoke, or GDScript-suite result is claimed. |
-| Earlier custom-headless import, smoke, and seven suites | **HISTORICAL REPORT ONLY** | These prior reports are not fresh results or official-release acceptance. |
-| Android export/device, rendered visual, physical touch | **NOT RUN / NOT VERIFIED** | No official templates or Android toolchain/device; no APK/AAB or device evidence. |
+| Official editor/template downloads | **BLOCKED / NOT OBTAINED** | Approved GitHub release URLs return HTTP 302 to `objects.githubusercontent.com`, outside the outbound allowlist; Dropbox filename searches found no matching artifacts. |
+| SourceForge access | **NOT CONTACTED** | SourceForge is outside the outbound allowlist; no request was sent. |
+| Official manifest/archive checksums | **NOT VERIFIED** | Only API-advertised SHA-256 digests/sizes are available; no official archive or SHA-512 manifest bytes were downloaded. |
+| Custom-source headless M5 runtime checks | **PASS** | Verified upstream source commit built as `4.8.stable.custom_build.6b1d9928d`; import, 120-frame smoke, and seven suites exited 0. Not an official release binary. |
+| Rendered visual, Android export/device, physical touch | **NOT RUN / NOT VERIFIED** | No display/Xvfb, official templates, Android toolchain, emulator, or device; no APK/AAB. |
 
 ## Review boundary
 
-M5 is **not accepted**. Keep parity statuses incomplete and do not start M6. Human review should focus on M5 source/data contracts, safe plot/animal/building placement, inventory accounting, persistence defaults, and the Farm keyboard/mobile entry point. After Godot becomes available, rerun editor import, main-scene smoke, all seven suites (especially building/crafting and farming/animals), and save compatibility before treating current runtime behavior as verified. Separately perform rendered visual review, both renderer exports, APK/AAB and Android-device checks, physical touch/safe-area testing, and a representative-device performance matrix.
+M5 is **not accepted**. Keep parity statuses incomplete and do not start M6. The custom-source headless import, smoke, and seven suites passed; continue M5 automatically by addressing any new defects and rerunning affected checks. The official release binary/templates remain blocked, so repeat the engine gates with the official build if an approved route becomes available. Rendered visual review, both renderer exports, APK/AAB and Android-device checks, physical touch/safe-area testing, and a representative-device performance matrix remain open.

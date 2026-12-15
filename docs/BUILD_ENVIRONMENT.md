@@ -54,11 +54,11 @@ These are sandbox resources, **not** the supported Android-device specification 
 
 ## Godot recovery and headless validation — 2026-12-14
 
-An initial probe of the official `downloads.godotengine.org` release endpoint failed with curl exit 35 (`SSL_ERROR_SYSCALL`); matching official export templates were unavailable. As a limited validation workaround, the official `4.8-stable` source archive was downloaded from `codeload.github.com` to `/tmp/godot-recovery/godot-4.8-stable`. SCons 4.11.1 and `zstandard` were installed in a temporary environment. After two `-j1` builds timed out at 30 minutes, the third source build completed with exit 0 in 1:01:17 and produced `bin/godot.linuxbsd.editor.x86_64`, reporting `4.8.stable.custom_build`. This temporary source tree and executable are absent during the current baseline recovery; the Godot commands below record prior invocations and cannot be rerun in this environment.
+An initial probe of the official `downloads.godotengine.org` release endpoint failed with curl exit 35 (`SSL_ERROR_SYSCALL`); matching official export templates were unavailable. As a limited validation workaround, the official `4.8-stable` source archive was downloaded from `codeload.github.com` to `/tmp/godot-recovery/godot-4.8-stable`. SCons 4.11.1 and `zstandard` were installed in a temporary environment. After two `-j1` builds timed out at 30 minutes, the third source build completed with exit 0 in 1:01:17 and produced `bin/godot.linuxbsd.editor.x86_64`, reporting `4.8.stable.custom_build`. At the earlier baseline-recovery checkpoint, this temporary source tree and executable were absent; the commands below preserve historical invocations. A separate custom source build from the same official tag is recorded in the later M5 validation follow-up.
 
-The custom build disables desktop integrations, including fontconfig/system-font support; it is not an official Godot release, Android export binary or visual-validation tool. Historical translation note: most Godot documentation `.po` files were temporarily moved to `/tmp/godot-recovery/doc-translations-full` during compilation, and an earlier record reported restoring/counting 17 files at that time. During the current baseline recovery, `/tmp/godot-recovery` and its `doc-translations-full` subdirectory were absent; searches found zero `.po` files under `/tmp` or in this project. Present restoration and unchanged contents cannot be verified; do not treat the historical count as current evidence. A temporary `pkg-config` stub was also used by the build and is outside this project repository.
+The custom build disables desktop integrations, including fontconfig/system-font support; it is not an official Godot release, Android export binary or visual-validation tool. Historical translation note: most Godot documentation `.po` files were temporarily moved to `/tmp/godot-recovery/doc-translations-full` during compilation, and an earlier record reported restoring/counting 17 files at that time. At the earlier baseline-recovery checkpoint, `/tmp/godot-recovery` and its `doc-translations-full` subdirectory were absent, and no `.po` files were found in the then-inspected locations. The later M5 build used a separate source tree and staged/restored its own 17 translation files, as recorded below; this does not verify the earlier recovery tree. A temporary `pkg-config` stub was also used by the build and is outside this project repository.
 
-Historical commands used from the project root (the executable is no longer present):
+Earlier custom-build commands used from the project root (historical; the executable at this path is no longer present):
 
 ```sh
 GODOT=/tmp/godot-recovery/godot-4.8-stable/bin/godot.linuxbsd.editor.x86_64
@@ -78,7 +78,7 @@ The earlier recorded editor import, 120-frame smoke and **all seven** GDScript s
 
 ### Engine-independent checks recorded in the latest baseline-preparation report
 
-The latest prior baseline-preparation report records the following checks as passing. They are historical report results and were **not rerun during this documentation-only recovery**:
+The latest prior baseline-preparation report records the following checks as passing. They were historical and were **not rerun during that earlier documentation-only recovery**; fresh follow-up results are recorded below.
 
 ```sh
 python3 tools/validate_project.py
@@ -87,7 +87,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/python -v
 /tmp/solarworld-gdtoolkit-venv/bin/gdlint scripts tests/godot
 ```
 
-The report records the project validator, all **25 Python tests**, formatting check (**51 GDScript files**), and lint as passing. Those checks were not rerun during this documentation-only recovery. This recovery separately ran relative Markdown-link validation and `git diff --check` on the documentation changes; those are documentation/whitespace checks, not Godot runtime results. The earlier custom-source-build editor import, 120-frame smoke, and seven GDScript-suite results remain historical only. They do not meet official-release M5 acceptance.
+The report records the project validator, all **25 Python tests**, formatting check (**51 GDScript files**), and lint as passing. Those checks were not rerun during the earlier documentation-only recovery; the M5 follow-up below reran them and records current results. That earlier recovery separately ran relative Markdown-link validation and `git diff --check`; those are documentation/whitespace checks, not Godot runtime results. The earlier custom-source build's import, 120-frame smoke and seven-suite results remain historical for that earlier run. The later follow-up below provides fresh custom-source results, but neither custom build satisfies official-release M5 acceptance.
 
 ## Official Godot 4.8-stable release-access follow-up
 
@@ -97,7 +97,39 @@ Official asset retrieval was blocked in this environment. GitHub CLI download at
 
 SourceForge is outside the outbound allowlist. The access-policy check stopped before any request was sent; **SourceForge was not contacted**. No Godot mirror archive or manifest was downloaded. The official `SHA512-SUMS.txt` content was not obtained and its SHA-512 entries were never independently verified. API-reported digest metadata is not a substitute for downloading and checking the official SHA-512 manifest.
 
-No fresh M5 Godot runtime checks were run in this recovery. M5 remains unaccepted. The earlier custom-headless results are historical only, and M6 remains out of scope. Detailed repository history provenance is recorded in `CURRENT_PROJECT_STATE.md`.
+At the earlier baseline-recovery checkpoint, no fresh M5 Godot runtime checks had run; the later M5 validation follow-up below records fresh custom-source headless checks. M5 remains unaccepted, and M6 remains out of scope. Detailed repository history provenance is recorded in `CURRENT_PROJECT_STATE.md`.
+
+## M5 validation follow-up — 2026-12-14
+
+### Official release assets: still blocked
+
+GitHub API metadata for Godot `4.8-stable` lists the Linux x86_64 editor (66,987,858 bytes; advertised SHA-256 `df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893`), export templates (1,351,038,273 bytes; `b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78`), and `SHA512-SUMS.txt` (5,559 bytes; `e569114d7006b63d3c95b1a6bd14afa81c71d01c35612454b45c88d66d8a7d61`). These are API-advertised SHA-256 digests and sizes, not downloaded or independently verified file content. Requests to the approved `github.com` release URLs returned HTTP 302 redirects to `objects.githubusercontent.com`, outside the outbound allowlist; earlier API asset attempts also terminated at a disallowed release-asset host. Dropbox filename-only searches for `Godot_v4.8-stable` and `Godot 4.8` (zip/tpz/txt) returned no matches. No official editor, export-template archive, or checksum manifest bytes were obtained. No SHA-512 manifest entries or official archive checksums were verified. SourceForge was not contacted.
+
+### Verified source-derived custom headless build (not an official release binary)
+
+- GitHub API reported the upstream `4.8-stable` commit `6b1d9928daae3867beddb1110a99468b4b09cf34` with a valid verified commit signature. The local `4.8-stable` tag resolved to that exact commit; `git fsck --full --no-reflogs --connectivity-only` passed, and the source worktree was clean after restoring temporarily excluded translation files.
+- SCons 4.11.1 and zstandard 0.26.0 were installed in a temporary Python environment from PyPI. GCC/G++ 12.2 built the editor from this verified source commit. A first `-j2` attempt was killed for memory use; the successful build used `-j1`. Seventeen upstream `doc/translations/*.po` files (about 154 MiB) were temporarily moved out to avoid the generated 127 MiB `doc_translations.gen.cpp` exceeding the sandbox memory limit, then all 17 files were restored. The generated build source omits those documentation translations.
+- Successful build command (run from `/tmp/solarworld-godot-4.8-source`):
+
+  ```sh
+  PATH="/tmp/solarworld-build-shims:$PATH" /tmp/solarworld-godot-build-venv/bin/scons -j1 platform=linuxbsd target=editor arch=x86_64 use_static_cpp=no debug_symbols=no optimize=speed fast_unsafe=yes accesskit=no sdl=no fontconfig=no alsa=no pulseaudio=no dbus=no speechd=no udev=no x11=no wayland=no libdecor=no
+  ```
+
+- The output `/tmp/solarworld-godot-4.8-source/bin/godot.linuxbsd.editor.x86_64` reports `4.8.stable.custom_build.6b1d9928d`; SHA-256: `149248c046f452ee45dc4237c6d8c3ef122400a1fe2fec8edba6fd8bdbcf3443`. It is a custom source build, **not** the official release binary; it omits X11/Wayland, fontconfig/system fonts, audio backends, SDL, AccessKit and documentation translations. Do not use it as official export/Android/visual acceptance evidence.
+- Validation commands, run from the project checkout:
+
+  ```sh
+  GODOT=/tmp/solarworld-godot-4.8-source/bin/godot.linuxbsd.editor.x86_64
+  PROJECT=/tmp/solarworld-phase3.vhDPMM/working
+  "$GODOT" --headless --editor --path "$PROJECT" --quit
+  "$GODOT" --headless --path "$PROJECT" --quit-after 120
+  for suite in building_crafting farming_animals graphics_quality_manager inventory_system player_gameplay save_manager world_foundation; do
+    "$GODOT" --headless --path "$PROJECT" -s "res://tests/godot/test_${suite}.gd"
+  done
+  ```
+
+- On `/tmp/solarworld-phase3.vhDPMM/working`, headless editor import exited 0, main-scene smoke with `--quit-after 120` exited 0, and all seven `tests/godot/test_*.gd` suites exited 0. Import emitted only the expected `Godot was compiled without fontconfig` diagnostics; no project parser/runtime errors, suite warnings or leak diagnostics were found. Suite logs are in `/tmp/solarworld-m5-test_*.log` for this sandbox session.
+- The player/world and farming suites exercise automated touch-routing and responsive-panel assertions, but no rendered visual review or physical touch test was possible. `DISPLAY`/`WAYLAND_DISPLAY`, Xvfb, Java/JDK, Android SDK/NDK, `adb`, emulator, physical device and official export templates are absent. No APK/AAB was produced.
 
 ## Art pipeline status
 

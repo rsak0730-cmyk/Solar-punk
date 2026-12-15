@@ -22,7 +22,7 @@ This file records consequential project decisions and rejected alternatives. Upd
 
 ## AD-003 — Reusable island definitions and explicit identity
 
-**Status:** Implemented in part; historical M2 lifecycle and M3 resource/runtime-save records report passes in a temporary custom-headless Godot 4.8 build, including the M2 identity-only compatibility correction. The executable/source tree are absent during baseline recovery, so those tests were not rerun. Full parity acceptance and device validation remain incomplete.
+**Status:** Implemented in part; the 2026-12-14 custom-source headless follow-up freshly passed `test_world_foundation.gd` and `test_farming_animals.gd`, including island lifecycle and M2/M3/M4 compatibility coverage. This is not the official Godot release binary; full parity, visual and device validation remain incomplete.
 
 **Decision:** Represent an island with a reusable scene plus an `IslandDefinition` resource containing a stable ID, seed, generator/content version, deterministic design sites, and spawn/boundary data. Keep runtime registration and activation in `WorldManager`; serialize IDs rather than scene object pointers.
 
@@ -30,7 +30,7 @@ This file records consequential project decisions and rejected alternatives. Upd
 
 ## AD-004 — Engine built-in geometry and batched repeated scenery
 
-**Status:** Implemented in part; historical M3 records report headless geometry, batching and gameplay checks passed. They were not rerun during baseline recovery; visual and target-device performance remain unverified.
+**Status:** Implemented in part; the 2026-12-14 custom-source `test_world_foundation.gd` passed headless geometry, MultiMesh-batching and gameplay assertions. Rendered appearance and target-device performance remain unverified.
 
 **Decision:** Use built-in `FastNoiseLite`, mesh/physics resources and MultiMesh for this small original low-poly foundation rather than add terrain/VFX plugins. Use visibility distances for repeated scenery where appropriate.
 
@@ -46,7 +46,7 @@ This file records consequential project decisions and rejected alternatives. Upd
 
 ## AD-006 — Verify save checksums against unambiguous source JSON
 
-**Status:** Implemented; historical custom-headless Godot test records cover this behavior. M3 reuses the existing envelope and adds owner-bound inventory/resource state; the temporary test binary is unavailable and these tests were not rerun during baseline recovery.
+**Status:** Implemented; fresh 2026-12-14 custom-source headless `test_save_manager.gd`, `test_player_gameplay.gd`, and `test_world_foundation.gd` runs passed relevant checksum, save/load, duplicate-key, backup and migration assertions. The custom build is not the official release binary; interruption/fault injection and device-level recovery remain open.
 
 **Decision:** Compute the SaveManager payload checksum from the compact raw JSON payload, not from a parser-reserialized Dictionary; reject duplicate top-level envelope keys before accepting a save.
 

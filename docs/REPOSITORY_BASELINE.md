@@ -28,10 +28,14 @@ Excluded from the project baseline are Git's administrative `.git/` data (preser
 
 ## M5 and parity boundary
 
-M5 remains **at human review and not accepted**. The snapshot records implementation and validation evidence only. It does not mark M5 accepted, claim source-complete parity, or authorize M6. No feature-parity row is Complete solely because code or tests exist.
+M5 remains **unaccepted**. The snapshot records implementation and validation evidence only. It does not mark M5 accepted, claim source-complete parity, or authorize M6. Continue only within M5; no feature-parity row is Complete solely because code or tests exist.
 
 ## Validation evidence boundary
 
 The project validator, 25 Python tests, GDScript formatter and linter were rerun during baseline preparation. Previous records report that a custom headless Godot 4.8 source build passed import, a 120-frame smoke and all seven Godot suites. That temporary binary and source tree are no longer present, so the Godot results are historical evidence and were not rerun during this baseline preparation. Official export templates, Android export/device testing, rendered visual review and physical-touch verification remain unavailable or not run.
 
 The earlier temporary Godot source-tree translation restoration is likewise not a current verified project file state: the referenced temporary paths and `.po` files were absent during the recovery check. See `BUILD_ENVIRONMENT.md` for the limitation.
+
+## M5 validation follow-up — 2026-12-14
+
+After this baseline-recovery checkpoint, a separate SCons-built headless editor from the GitHub-verified Godot `4.8-stable` source commit passed project import, a 120-frame main-scene smoke, and all seven GDScript suites in the audit checkout. Fresh project validation, 25 Python tests, GDScript format check (51 unchanged files), and lint also passed. This is a **custom source build**, not the official release binary; official editor/templates/manifest and their SHA-512 verification remain blocked. Rendered visual, Android export/device, and physical-touch QA remain undone. See [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md), [`MILESTONE_5.md`](MILESTONE_5.md), and [`NEXT_TASK.md`](NEXT_TASK.md). M5 remains unaccepted; do not start M6.
