@@ -1,10 +1,13 @@
 # Known Issues and Validation Blockers
 
-Last reconciled during full-project baseline recovery: 2026-12-14. Confirm each item against current workspace evidence before closing it.
+Last reconciled after the read-only Godot artifact and repository-history review. Confirm each item against current workspace evidence before closing it.
 
-## Official Godot binary/templates: partial recovery only
+## Official Godot 4.8 release binary/templates: unavailable
 
-- The official Godot 4.8 Linux release download failed with curl exit 35 (`SSL_ERROR_SYSCALL`). Matching official export templates are unavailable.
+- Read-only GitHub API metadata verified the official `4.8-stable` release and listed editor, matching template, and `SHA512-SUMS.txt` assets. This verifies release metadata only, not the files.
+- Official GitHub release-asset download attempts for the editor and checksum file ended with `EOF` after redirecting to a host outside the Arena outbound allowlist. A probe of `downloads.godotengine.org` returned curl exit 35 (`SSL_ERROR_SYSCALL`). No official editor or template archive was obtained.
+- SourceForge is outside the outbound allowlist; access was stopped before any request was sent. SourceForge was not contacted. No Godot mirror archive or manifest was downloaded, and the SHA-512 manifest was never independently verified. API digest metadata does not replace that verification.
+- No fresh M5 Godot runtime checks were run in this recovery. M5 remains unaccepted; the older custom-headless results below are historical only.
 - A temporary custom Godot 4.8 editor was built from the official `4.8-stable` source archive from `codeload.github.com`; it reports `4.8.stable.custom_build`. The full documentation-translation build exceeded sandbox memory. The successful build is headless-only and excludes X11, Wayland, fontconfig/system fonts, audio, accesskit and SDL integrations; it is suitable for headless import/script/physics validation, not distribution or visual proof.
 - Earlier M5 records report that `/tmp/godot-recovery/godot-4.8-stable/bin/godot.linuxbsd.editor.x86_64` passed headless import, the 120-frame smoke and all seven Godot suites. The custom build printed nonfatal fontconfig/system-font diagnostics and was not an official release/export toolchain. The temporary source tree and executable are absent in the current baseline environment, so those results were not rerun here; see `BUILD_ENVIRONMENT.md`. The historical M4 baseline had six suites.
 
@@ -47,5 +50,6 @@ No official Godot export templates, JDK, Android SDK/NDK, emulator or physical A
 
 - `PHASE_1_VALIDATION_REPORT.md` and `MILESTONE_3.md` are historical records; do not rewrite them to imply Android tools, official binaries/templates, or M4 features were available earlier.
 - `FEATURE_PARITY_TRACKER.md` retains in-progress and blocked statuses. No parity row is Complete from code or headless tests alone.
-- M4 validation is historical baseline evidence. The M5 Godot import, smoke and seven-suite results in older records are also historical; they were not rerun because the temporary binary/source tree is absent. Current baseline checks pass: static validation, 25 Python tests, gdformat (51 files unchanged), gdlint, `git diff --check` and `git diff --cached --check`. Android export/device checks and rendered visual review remain open.
-- Current review boundary: M5 only. Engine-independent checks pass; the earlier scripted Godot results were not rerun during baseline recovery. M5 has not received human acceptance and no parity row is Complete. Do not start M6 until the user reviews and explicitly approves continuing.
+- The latest prior baseline-preparation report records static validation, 25 Python tests, `gdformat` (51 files unchanged), and `gdlint` as passing. These are historical report entries, not checks rerun during this documentation-only recovery. The earlier Godot import, smoke and seven-suite results are historical custom-build results, not fresh or official-release evidence. Android export/device checks and rendered visual review remain open.
+- The original checkout was shallow at `0c14e8777b8b470557aa50ef6add98656f507c67` and lacked the remote `c87ee82defe637c2301642826f813d0b32ab7e3a` object; the separate bare clone verified c87 and tree `ff387391637ec43b1370862fd558112c63c79378`. The original checkout and recovery archive were preserved. `f618821fa9c0f1c0f4b4ad119a2282b58a555e6f` remains unavailable and was not recreated.
+- Current review boundary: M5 only. No fresh M5 runtime validation was performed; M5 has not received human acceptance and no parity row is Complete. Do not start M6 until the user reviews and explicitly approves continuing.

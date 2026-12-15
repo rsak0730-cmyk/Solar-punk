@@ -1,12 +1,15 @@
 # Current Project State
 
-Last updated: 2026-12-14 during full-project baseline recovery. **M5 remains at human review and is not accepted.** Current baseline revalidation passed the project validator, all 25 Python tests, GDScript formatting (51 files unchanged), and lint. The temporary custom Godot binary/source tree used earlier are no longer available, so the previously reported editor import, 120-frame smoke, and seven Godot suites were not rerun in this environment. Those historical headless results are not official export, visual, Android/device, or physical-touch acceptance. M1–M4 Git history could not be recovered; this full-project baseline does not reconstruct it. See [`REPOSITORY_BASELINE.md`](REPOSITORY_BASELINE.md). Stop at M5 human review; do not start M6.
+Last updated: 2026-12-14 after the read-only history-recovery review. **M5 remains at human review and is not accepted.** The latest prior baseline-preparation report records passing engine-independent checks, including all 25 Python tests, the project validator, formatting of 51 GDScript files, and lint; these results were not rerun during this documentation-only recovery. Official GitHub metadata for Godot `4.8-stable` was verified, but outbound restrictions blocked official asset retrieval. SourceForge was not contacted because it is outside the allowlist; no request was sent, no mirror archive or manifest was downloaded, and the SHA-512 manifest was never independently verified. No fresh M5 Godot runtime checks were run. Earlier custom-headless results remain historical only and do not establish official release/export, visual, Android/device, or physical-touch acceptance. The original checkout's history discrepancy was preserved; the verified remote baseline and missing-commit result are recorded below. See [`REPOSITORY_BASELINE.md`](REPOSITORY_BASELINE.md) and [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md). Stop at M5 human review; do not start M6.
 
 ## Project baseline and history provenance
 
 - Godot 4.8-stable project for an original Android-first, offline single-player SolarWorld; see `TECHNICAL_SPECIFICATION.md`, `DEVELOPMENT_ROADMAP.md`, `BUILD_ENVIRONMENT.md`, and `FEATURE_PARITY_TRACKER.md`.
 - Current Arena branch: `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`. Keep review corrections on this branch.
-- The recovered local/remote history exposes only the root `Initial commit` at that hash, containing `README.md`. No earlier M1–M4 commits, trees, tags, or pull refs were recovered. The M3 SHA cited in its historical record could not be found. The baseline records current source without inventing a historical milestone chain; see `REPOSITORY_BASELINE.md`.
+- At the read-only audit, the original `/home/user/Solar-punk` checkout was shallow at `0c14e8777b8b470557aa50ef6add98656f507c67`; its worktree had a modified `README.md` and 205 untracked paths, and its local object database did not contain remote baseline `c87ee82defe637c2301642826f813d0b32ab7e3a`. The original checkout was preserved without recovery integration or ref changes.
+- A separate, non-shallow bare clone of the configured GitHub repository verified `refs/heads/arena/426bb461-solar-punk` at `c87ee82defe637c2301642826f813d0b32ab7e3a`, tree `ff387391637ec43b1370862fd558112c63c79378`, parent `0c14e8777b8b470557aa50ef6add98656f507c67`, and a two-commit graph; it has no tags. The current original checkout and this remote history discrepancy were not reconciled.
+- The recovery archive `/tmp/solarworld-recovery-snapshot.idOcPu/solarworld-working-tree-and-git.tar` was preserved and verified with SHA-256 `42700a38ed3e415c88fc025c2d55db2d3df0a6d2f719d4c7f22c77947fd469c2`.
+- Expected documentation commit `f618821fa9c0f1c0f4b4ad119a2282b58a555e6f` was absent from the original local objects and verified bare clone; GitHub API returned “No commit found for SHA.” It was not recreated. The full-project baseline records a source snapshot, not reconstructed milestone history; see `REPOSITORY_BASELINE.md`.
 - No feature-parity row is Complete. Headless implementation/tests do not establish rendered quality, official Godot export, Android compatibility, or device acceptance.
 
 ## M4 building, construction and crafting — implementation summary
@@ -30,21 +33,31 @@ Last updated: 2026-12-14 during full-project baseline recovery. **M5 remains at 
 - `MobileControls` and the virtual joystick route touch movement, jump/sprint, look, USE, camera, BUILD and FARM actions; responsive sizing and safe-area margins are implemented, but physical multitouch/cutout ergonomics remain unverified.
 - The authored home-island resources and stable-ID pickups transfer only accepted inventory quantities. `WorldManager`, `IslandScene`, `InventorySystem`, `AppBootstrap`, and `SaveManager` preserve inventory and active-island state within the implemented scope. This is not a full multi-island registry/travel system.
 
-## Validation record — 2026-12-14 baseline preparation
+## Validation and release-availability record
 
-| Check | Result | Evidence / limitation |
+### Latest prior baseline-preparation report — engine-independent checks
+
+The latest prior baseline-preparation report records the following checks as passing. They are historical report results and were **not rerun during this documentation-only recovery**.
+
+| Check | Reported result | Evidence boundary |
 |---|---|---|
-| `PYTHONDONTWRITEBYTECODE=1 python3 tools/validate_project.py` | **PASS** | Static project/config/resource/milestone checks; not an engine/runtime/device substitute. |
-| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/python -v` | **PASS — 25 tests** | Tracker, project-contract, and world-source-contract tests. |
+| `PYTHONDONTWRITEBYTECODE=1 python3 tools/validate_project.py` | **PASS** | Static project/config/resource checks; not a Godot engine or runtime test. |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/python -v` | **PASS — 25 tests** | Python contract/tracker checks; does not execute GDScript. |
 | `/tmp/solarworld-gdtoolkit-venv/bin/gdformat --check scripts tests/godot` | **PASS — 51 files unchanged** | Third-party formatter/parser; not the Godot engine compiler. |
-| `/tmp/solarworld-gdtoolkit-venv/bin/gdlint scripts tests/godot` | **PASS** | No lint findings. |
-| `git diff --check` and `git diff --cached --check` | **PASS** | Working-tree and complete 206-path staged baseline diffs contain no whitespace errors. |
-| Godot editor import | **Historical PASS; not rerun** | Earlier temporary `4.8.stable.custom_build` headless editor reportedly imported successfully with nonfatal fontconfig diagnostics. Executable/source tree absent now. |
-| Main-scene startup smoke | **Historical PASS; not rerun** | Earlier record reports 120 headless frames; this is not rendered/visual evidence. |
-| Seven `tests/godot/test_*.gd` suites | **Historical PASS; not rerun** | Earlier temporary custom-headless build reportedly passed building/crafting, farming/animals, graphics quality, inventory, player gameplay, SaveManager and world foundation. |
-| Save compatibility | **Historical Godot-test evidence** | Earlier M5 records report M2 identity-only and M3/M4 payload compatibility; this does not count as a fresh baseline rerun. |
-| Official Godot templates / Android export / APK or AAB | **NOT AVAILABLE / NOT RUN** | No official export templates, Android SDK/JDK/NDK, emulator or physical device; no APK/AAB generated or verified. |
-| Rendered visual review / physical touch / device performance | **NOT RUN** | Visual materials, Mobile/Vulkan behavior, safe areas, real multitouch, frame time, memory, thermal and battery behavior remain unverified. |
+| `/tmp/solarworld-gdtoolkit-venv/bin/gdlint scripts tests/godot` | **PASS** | Static lint only. |
+| Baseline `git diff --check` | **PASS, as reported** | Whitespace check only; not a runtime result. |
+
+### Official release and M5 runtime boundary
+
+| Check / artifact | Result | Evidence / limitation |
+|---|---|---|
+| Official Godot `4.8-stable` release metadata | **VERIFIED** | Read-only GitHub API metadata lists the official editor, matching templates, and SHA-512 manifest asset; metadata is not file content. |
+| Official editor/template downloads | **BLOCKED / NOT OBTAINED** | GitHub release-asset download attempts ended with EOF after redirecting outside the outbound allowlist; the official download-endpoint probe returned curl exit 35 (`SSL_ERROR_SYSCALL`). |
+| SourceForge access | **NOT CONTACTED** | SourceForge is outside the outbound allowlist; access was blocked before any request was sent. |
+| Godot mirror archive / SHA-512 manifest | **NOT DOWNLOADED / NOT VERIFIED** | No mirror archive or manifest was downloaded; SHA-512 was never independently verified. |
+| Fresh M5 Godot runtime checks | **NOT RUN** | No fresh editor import, main-scene smoke, or GDScript-suite result is claimed. |
+| Earlier custom-headless import, smoke, and seven suites | **HISTORICAL REPORT ONLY** | These prior reports are not fresh results or official-release acceptance. |
+| Android export/device, rendered visual, physical touch | **NOT RUN / NOT VERIFIED** | No official templates or Android toolchain/device; no APK/AAB or device evidence. |
 
 ## Review boundary
 
