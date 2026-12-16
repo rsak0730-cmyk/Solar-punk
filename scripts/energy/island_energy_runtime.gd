@@ -139,7 +139,7 @@ func set_visualization_enabled(enabled: bool) -> void:
 func serialize_state() -> Dictionary:
 	var batteries: Array[Dictionary] = []
 	var structure_ids: Array[String] = []
-	for structure_id in _battery_energy.keys():
+	for structure_id in _battery_energy_kwh.keys():
 		structure_ids.append(str(structure_id))
 	structure_ids.sort()
 	for structure_id in structure_ids:
@@ -148,7 +148,7 @@ func serialize_state() -> Dictionary:
 			. append(
 				{
 					"structure_id": structure_id,
-					"stored_kwh": float(_battery_energy[StringName(structure_id)]),
+					"stored_kwh": float(_battery_energy_kwh[StringName(structure_id)]),
 				}
 			)
 		)
