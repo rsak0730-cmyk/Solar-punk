@@ -29,3 +29,6 @@
 *.aac filter=lfs diff=lfs merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
 *.mov filter=lfs diff=lfs merge=lfs -text
+
+# Small CI-rendered M5 review evidence is intentionally committed for direct inspection.
+docs/qa/screenshots/*.png -filter -diff -merge -text

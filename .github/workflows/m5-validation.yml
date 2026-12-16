@@ -4,6 +4,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_screenshot:
+        description: Commit the rendered main-scene PNG for direct visual review
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +21,8 @@ concurrency:
 jobs:
   validate-and-export:
     name: Official Godot 4.8 and Android debug APK
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -151,6 +159,27 @@ jobs:
           path: ${{ runner.temp }}/solarworld-main-scene.png
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish screenshot PNG for direct visual review
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          inputs.publish_screenshot == true &&
+          github.ref == 'refs/heads/arena/426bb461-solar-punk' &&
+          steps.screenshot.outputs.captured == 'true'
+        run: |
+          set -euo pipefail
+          screenshot_path='docs/qa/screenshots/m5-main-scene.png'
+          mkdir -p "$(dirname "$screenshot_path")"
+          cp "$RUNNER_TEMP/solarworld-main-scene.png" "$screenshot_path"
+          if git ls-files --error-unmatch "$screenshot_path" >/dev/null 2>&1 && git diff --quiet -- "$screenshot_path"; then
+            echo 'The tracked visual-review screenshot already matches this capture.'
+            exit 0
+          fi
+          git add "$screenshot_path"
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'docs(qa): publish M5 main-scene screenshot'
+          git push origin "HEAD:${GITHUB_REF}"
 
       - name: Export debug APK with official Godot 4.8-stable
         id: android_export
