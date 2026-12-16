@@ -169,7 +169,7 @@ func _check_accessibility_contract(
 			(
 				not control.accessibility_name.strip_edges().is_empty()
 				and not control.accessibility_description.strip_edges().is_empty()
-				and control.focus_mode != Control.FOCUS_NONE
+				and control.focus_mode == Control.FOCUS_ALL
 			),
 			"%s has accessible name/description and keyboard focus" % control.name
 		)

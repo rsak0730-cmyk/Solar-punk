@@ -414,7 +414,7 @@ func _test_mobile_control_layout() -> void:
 				(
 					button.accessibility_name.strip_edges() != ""
 					and button.accessibility_description.strip_edges() != ""
-					and button.focus_mode != Control.FOCUS_NONE
+					and button.focus_mode == Control.FOCUS_ALL
 				),
 				"%s has a spoken name, description, and keyboard/gamepad focus" % action_name
 			)
