@@ -16,6 +16,13 @@ signal depot_store_requested(depot_id: StringName)
 signal depot_withdraw_requested(depot_id: StringName)
 signal panel_toggled(opened: bool)
 
+var _scroll_container: ScrollContainer
+var _layout: VBoxContainer
+var _title_label: Label
+var _device_prompt_label: Label
+var _close_button: Button
+var _task_actions: GridContainer
+var _depot_actions: GridContainer
 var _device_option: OptionButton
 var _source_option: OptionButton
 var _destination_option: OptionButton
@@ -29,6 +36,8 @@ var _toggle_button: Button
 var _clear_button: Button
 var _store_button: Button
 var _withdraw_button: Button
+var _current_font_size: int = 16
+var _compact_layout: bool = false
 var _devices: Array[Dictionary] = []
 var _sources: Array[Dictionary] = []
 var _destinations: Array[Dictionary] = []
@@ -56,6 +65,75 @@ static func create_panel(parent: Control, panel_style: StyleBox) -> AutomationMa
 
 func _ready() -> void:
 	_build_interface()
+	get_viewport().size_changed.connect(_apply_responsive_style)
+	_apply_responsive_style()
+
+
+func get_effective_font_pixel_size() -> float:
+	return float(_current_font_size) * _window_content_scale()
+
+
+func _apply_responsive_style() -> void:
+	if not is_instance_valid(_layout):
+		return
+	var window_size: Vector2i = DisplayServer.window_get_size()
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var physical_width: float = float(window_size.x) if window_size.x > 0 else viewport_size.x
+	_compact_layout = physical_width < 720.0
+	var content_scale: float = _window_content_scale()
+	_current_font_size = maxi(14, roundi(16.0 / content_scale))
+	_apply_font_size_overrides(_layout, content_scale)
+	_layout.add_theme_constant_override("separation", 4 if _compact_layout else 7)
+	_task_actions.columns = 1 if _compact_layout else 2
+	_depot_actions.columns = 1 if _compact_layout else 2
+	_task_actions.add_theme_constant_override("h_separation", 4)
+	_task_actions.add_theme_constant_override("v_separation", 3 if _compact_layout else 4)
+	_depot_actions.add_theme_constant_override("h_separation", 4)
+	_depot_actions.add_theme_constant_override("v_separation", 3 if _compact_layout else 4)
+	_close_button.custom_minimum_size = (
+		Vector2(92.0, 52.0) if _compact_layout else Vector2(76.0, 38.0)
+	)
+	_configure_button.custom_minimum_size = Vector2(0.0, 52.0 if _compact_layout else 42.0)
+	for button in [_toggle_button, _clear_button, _store_button, _withdraw_button]:
+		button.custom_minimum_size = Vector2(0.0, 50.0 if _compact_layout else 42.0)
+	for control in [
+		_device_option,
+		_source_option,
+		_destination_option,
+		_filter_option,
+		_interval_spin,
+		_priority_spin,
+	]:
+		control.custom_minimum_size = Vector2(
+			control.custom_minimum_size.x, 54.0 if _compact_layout else 40.0
+		)
+	_overview_label.visible = not _compact_layout or _devices.is_empty()
+	if not _devices.is_empty():
+		_refresh_selected_device()
+
+
+func _apply_font_size_overrides(node: Node, content_scale: float) -> void:
+	if node is Label:
+		var base_size: float = 18.0 if node == _title_label else 16.0
+		(node as Label).add_theme_font_size_override(
+			"font_size", maxi(12, roundi(base_size / content_scale))
+		)
+	elif node is Button or node is SpinBox:
+		(node as Control).add_theme_font_size_override(
+			"font_size", maxi(12, roundi(14.0 / content_scale))
+		)
+	for child in node.get_children():
+		_apply_font_size_overrides(child, content_scale)
+
+
+func _window_content_scale() -> float:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var window_size: Vector2i = DisplayServer.window_get_size()
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0 or window_size.x <= 0 or window_size.y <= 0:
+		return 1.0
+	var horizontal_scale: float = float(window_size.x) / viewport_size.x
+	var vertical_scale: float = float(window_size.y) / viewport_size.y
+	return clampf(minf(horizontal_scale, vertical_scale), 0.25, 1.0)
 
 
 func update_state(state: Dictionary) -> void:
@@ -133,45 +211,53 @@ func _store_selected_draft() -> void:
 
 func _build_interface() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var layout := VBoxContainer.new()
-	layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	layout.add_theme_constant_override("separation", 7)
-	scroll.add_child(layout)
+	_scroll_container = ScrollContainer.new()
+	_scroll_container.name = "AutomationScroll"
+	_scroll_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll_container.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll_container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	add_child(_scroll_container)
+
+	_layout = VBoxContainer.new()
+	_layout.name = "AutomationContent"
+	_layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_layout.add_theme_constant_override("separation", 7)
+	_scroll_container.add_child(_layout)
+
 	var heading := HBoxContainer.new()
-	var title := Label.new()
-	title.text = "Automation & Fishing"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_color_override("font_color", Color(0.76, 0.94, 0.83, 1.0))
-	title.add_theme_font_size_override("font_size", 18)
-	heading.add_child(title)
-	var close_button := Button.new()
-	close_button.text = "Close"
-	close_button.custom_minimum_size = Vector2(76.0, 38.0)
-	close_button.pressed.connect(func() -> void: close_requested.emit())
-	heading.add_child(close_button)
-	layout.add_child(heading)
+	_title_label = Label.new()
+	_title_label.text = "Automation & Fishing"
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.add_theme_color_override("font_color", Color(0.76, 0.94, 0.83, 1.0))
+	heading.add_child(_title_label)
+	_close_button = Button.new()
+	_close_button.text = "Close"
+	_close_button.custom_minimum_size = Vector2(76.0, 38.0)
+	_close_button.pressed.connect(func() -> void: close_requested.emit())
+	heading.add_child(_close_button)
+	_layout.add_child(heading)
+
 	_overview_label = _make_label("Waiting for island automation state.")
 	_overview_label.custom_minimum_size = Vector2(0.0, 54.0)
-	layout.add_child(_overview_label)
-	layout.add_child(_make_label("Select a device"))
+	_layout.add_child(_overview_label)
+	_device_prompt_label = _make_label("Select a device")
+	_layout.add_child(_device_prompt_label)
 	_device_option = _make_option()
 	_device_option.item_selected.connect(_on_device_selected)
-	layout.add_child(_device_option)
+	_layout.add_child(_device_option)
 	_status_label = _make_label("Select a placed automation device.")
 	_status_label.custom_minimum_size = Vector2(0.0, 62.0)
-	layout.add_child(_status_label)
+	_layout.add_child(_status_label)
+
 	_source_option = _make_option()
 	_source_option.item_selected.connect(_on_source_selected)
-	layout.add_child(_make_labeled_control("Source", _source_option))
+	_layout.add_child(_make_labeled_control("Source", _source_option))
 	_destination_option = _make_option()
-	layout.add_child(_make_labeled_control("Resource Depot", _destination_option))
+	_layout.add_child(_make_labeled_control("Resource Depot", _destination_option))
 	_filter_option = _make_option()
-	layout.add_child(_make_labeled_control("Item filter", _filter_option))
+	_layout.add_child(_make_labeled_control("Item filter", _filter_option))
+
 	var schedule_row := HBoxContainer.new()
 	_interval_spin = SpinBox.new()
 	_interval_spin.min_value = AutomationContract.MIN_TASK_INTERVAL_SECONDS
@@ -189,36 +275,40 @@ func _build_interface() -> void:
 	_priority_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	schedule_row.add_child(_interval_spin)
 	schedule_row.add_child(_priority_spin)
-	layout.add_child(schedule_row)
+	_layout.add_child(schedule_row)
+
 	_configure_button = Button.new()
 	_configure_button.text = "Save route and schedule"
 	_configure_button.custom_minimum_size = Vector2(0.0, 42.0)
+	_configure_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_configure_button.pressed.connect(_on_configure_pressed)
-	layout.add_child(_configure_button)
-	var task_actions := HBoxContainer.new()
+	_layout.add_child(_configure_button)
+
+	_task_actions = _make_action_grid()
 	_toggle_button = Button.new()
 	_toggle_button.text = "Start"
 	_toggle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_toggle_button.pressed.connect(_on_toggle_pressed)
-	task_actions.add_child(_toggle_button)
+	_task_actions.add_child(_toggle_button)
 	_clear_button = Button.new()
 	_clear_button.text = "Clear task"
 	_clear_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_clear_button.pressed.connect(_on_clear_pressed)
-	task_actions.add_child(_clear_button)
-	layout.add_child(task_actions)
-	var depot_actions := HBoxContainer.new()
+	_task_actions.add_child(_clear_button)
+	_layout.add_child(_task_actions)
+
+	_depot_actions = _make_action_grid()
 	_store_button = Button.new()
 	_store_button.text = "Store pack items"
 	_store_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_store_button.pressed.connect(_on_store_pressed)
-	depot_actions.add_child(_store_button)
+	_depot_actions.add_child(_store_button)
 	_withdraw_button = Button.new()
 	_withdraw_button.text = "Take depot items"
 	_withdraw_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_withdraw_button.pressed.connect(_on_withdraw_pressed)
-	depot_actions.add_child(_withdraw_button)
-	layout.add_child(depot_actions)
+	_depot_actions.add_child(_withdraw_button)
+	_layout.add_child(_depot_actions)
 	visible = false
 
 
@@ -247,6 +337,7 @@ func _refresh_device_options() -> void:
 
 func _refresh_selected_device() -> void:
 	var device: Dictionary = _find_device(_selected_device_id)
+	_overview_label.visible = not _compact_layout or _devices.is_empty()
 	if device.is_empty():
 		_status_label.text = "No automation device is available on this island."
 		_source_option.get_parent().visible = false
@@ -267,15 +358,28 @@ func _refresh_selected_device() -> void:
 	var cargo_count: int = int(device.get("cargo_quantity", 0))
 	var cargo_capacity: int = int(device.get("cargo_capacity", 0))
 	_status_label.text = (
-		"%s · %s\nPower: %s · Task: %s\nCargo: %d / %d units"
-		% [
-			str(device.get("display_name", "Device")),
-			status,
-			"available" if powered else "unavailable",
-			"running" if enabled else "paused",
-			cargo_count,
-			cargo_capacity,
-		]
+		(
+			"%s\nPower: %s · Task: %s · Cargo: %d / %d"
+			% [
+				status,
+				"available" if powered else "unavailable",
+				"running" if enabled else "paused",
+				cargo_count,
+				cargo_capacity,
+			]
+		)
+		if _compact_layout
+		else (
+			"%s · %s\nPower: %s · Task: %s\nCargo: %d / %d units"
+			% [
+				str(device.get("display_name", "Device")),
+				status,
+				"available" if powered else "unavailable",
+				"running" if enabled else "paused",
+				cargo_count,
+				cargo_capacity,
+			]
+		)
 	)
 	var is_drone: bool = AutomationContract.is_drone_kind(kind)
 	var is_sprinkler: bool = kind == AutomationContract.KIND_SPRINKLER
@@ -299,13 +403,24 @@ func _refresh_selected_device() -> void:
 		_clear_button.disabled = cargo_count > 0
 	elif is_sprinkler:
 		_status_label.text = (
-			"%s · %s\nPower: %s · Cistern: %d units"
-			% [
-				str(device.get("display_name", "Automated Sprinkler")),
-				status,
-				"available" if powered else "unavailable",
-				int(device.get("water_units", 0)),
-			]
+			(
+				"%s\nPower: %s · Cistern: %d units"
+				% [
+					status,
+					"available" if powered else "unavailable",
+					int(device.get("water_units", 0)),
+				]
+			)
+			if _compact_layout
+			else (
+				"%s · %s\nPower: %s · Cistern: %d units"
+				% [
+					str(device.get("display_name", "Automated Sprinkler")),
+					status,
+					"available" if powered else "unavailable",
+					int(device.get("water_units", 0)),
+				]
+			)
 		)
 		_toggle_button.disabled = false
 		_toggle_button.text = "Pause watering" if enabled else "Start watering"
@@ -315,13 +430,24 @@ func _refresh_selected_device() -> void:
 		var item_count: int = int(depot.get("item_count", 0))
 		var slot_capacity: int = int(depot.get("slot_capacity", 0))
 		_status_label.text = (
-			"%s · %d items stored across %d slots\n%s"
-			% [
-				str(depot.get("display_name", "Resource Depot")),
-				item_count,
-				slot_capacity,
-				"Within 4.5 m" if nearby else "Move within 4.5 m to transfer items.",
-			]
+			(
+				"%d items · %d slots\n%s"
+				% [
+					item_count,
+					slot_capacity,
+					"Within 4.5 m" if nearby else "Move within 4.5 m to transfer items.",
+				]
+			)
+			if _compact_layout
+			else (
+				"%s · %d items stored across %d slots\n%s"
+				% [
+					str(depot.get("display_name", "Resource Depot")),
+					item_count,
+					slot_capacity,
+					"Within 4.5 m" if nearby else "Move within 4.5 m to transfer items.",
+				]
+			)
 		)
 		_store_button.disabled = not nearby
 		_withdraw_button.disabled = not nearby or item_count == 0
@@ -461,6 +587,15 @@ func _make_option() -> OptionButton:
 	option.custom_minimum_size = Vector2(0.0, 40.0)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return option
+
+
+func _make_action_grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	return grid
 
 
 func _make_labeled_control(label_text: String, control: Control) -> VBoxContainer:

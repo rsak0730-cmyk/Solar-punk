@@ -123,11 +123,15 @@ func _capture_automation_panel() -> void:
 		if not _panel_fits_viewport(panel):
 			push_error("Desktop Automation panel extends outside the viewport.")
 			_failures += 1
+		elif not _validate_panel_layout(panel, hud, false):
+			_failures += 1
 		elif not await _save_viewport_png(output_dir.path_join("m7-automation-panel-desktop.png")):
 			_failures += 1
 		await _set_window_size(Vector2i(640, 480))
 		if not _panel_fits_viewport(panel):
 			push_error("Compact Automation panel extends outside the viewport.")
+			_failures += 1
+		elif not _validate_panel_layout(panel, hud, true):
 			_failures += 1
 		elif not await _save_viewport_png(output_dir.path_join("m7-automation-panel-compact.png")):
 			_failures += 1
@@ -191,6 +195,90 @@ func _panel_fits_viewport(panel: Control) -> bool:
 		and rect.end.x <= viewport_size.x + 0.5
 		and rect.end.y <= viewport_size.y + 0.5
 	)
+
+
+func _validate_panel_layout(
+	panel: AutomationManagementPanel, hud: FoundationHUD, compact: bool
+) -> bool:
+	if not is_equal_approx(panel.get_effective_font_pixel_size(), 16.0):
+		push_error(
+			(
+				"Automation panel text should render at 16 px; got %.1f px."
+				% panel.get_effective_font_pixel_size()
+			)
+		)
+		return false
+	if panel._compact_layout != compact:
+		push_error("Automation panel did not apply the expected responsive layout.")
+		return false
+	if panel._scroll_container.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_AUTO:
+		push_error("Automation panel content must remain accessible by vertical scrolling.")
+		return false
+	var expected_columns: int = 1 if compact else 2
+	if (
+		panel._task_actions.columns != expected_columns
+		or panel._depot_actions.columns != expected_columns
+	):
+		push_error("Automation action buttons do not match the responsive column layout.")
+		return false
+	if not panel._configure_button.visible or not panel._toggle_button.visible:
+		push_error("Automation route and task controls should remain visible for a drone.")
+		return false
+	if not panel._scroll_container.get_global_rect().has_point(
+		panel._close_button.get_global_rect().get_center()
+	):
+		push_error("Automation panel close control falls outside its scrollable content area.")
+		return false
+	if panel.get_global_rect().intersects(hud._foundation_panel.get_global_rect()):
+		push_error("Automation panel overlaps the Foundation HUD panel.")
+		return false
+	var scroll_rect: Rect2 = panel._scroll_container.get_global_rect()
+	if compact:
+		for control in [
+			panel._device_option,
+			panel._source_option,
+			panel._destination_option,
+			panel._filter_option,
+			panel._interval_spin,
+			panel._configure_button,
+			panel._toggle_button,
+		]:
+			var control_rect: Rect2 = control.get_global_rect()
+			if (
+				control_rect.position.y < scroll_rect.position.y - 0.5
+				or control_rect.end.y > scroll_rect.end.y + 0.5
+			):
+				push_error("Compact route control is not initially visible: " + control.name)
+				return false
+	var content_controls: Array[Control] = [
+		panel._title_label,
+		panel._close_button,
+		panel._overview_label,
+		panel._device_prompt_label,
+		panel._device_option,
+		panel._status_label,
+		panel._source_option,
+		panel._destination_option,
+		panel._filter_option,
+		panel._interval_spin,
+		panel._priority_spin,
+		panel._configure_button,
+		panel._toggle_button,
+		panel._clear_button,
+		panel._store_button,
+		panel._withdraw_button,
+	]
+	for control in content_controls:
+		if not is_instance_valid(control) or not control.visible:
+			continue
+		var control_rect: Rect2 = control.get_global_rect()
+		if (
+			control_rect.position.x < scroll_rect.position.x - 0.5
+			or control_rect.end.x > scroll_rect.end.x + 0.5
+		):
+			push_error("Automation control extends outside the scroll viewport: " + control.name)
+			return false
+	return true
 
 
 func _save_viewport_png(path: String) -> bool:

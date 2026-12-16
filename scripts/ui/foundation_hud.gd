@@ -498,6 +498,7 @@ func _on_energy_visualization_toggled(enabled: bool) -> void:
 
 func _on_automation_panel_toggled(opened: bool) -> void:
 	_automation_button.text = "Auto ×" if opened else "Auto"
+	_layout_responsive_ui()
 
 
 func _add_farm_action(
