@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.wireless_relay"
+display_name = "Wireless Power Relay"
+description = "Repeats the energy mesh so generators, storage and machines can link across longer gaps."
+visual_kind = &"wireless_relay"
+footprint = Vector2(1.2, 1.2)
+collision_height = 3.2
+maximum_surface_variation = 0.38
+snap_size = 0.5
+energy_role = &"wireless_relay"
+connection_range_m = 20.0
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 2}, {"item_id": &"solarworld.material.stone", "quantity": 2}, {"item_id": &"solarworld.material.conductive_coil", "quantity": 1}])

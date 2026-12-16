@@ -1,70 +1,41 @@
 # Current Project State
 
-Last updated: 2026-12-14 after the M5 validation follow-up. **M5 remains unaccepted; continue work only within M5.** Fresh project validation, all 25 Python tests, GDScript formatting of 51 files, and lint passed. A custom headless editor built from the GitHub-verified Godot `4.8-stable` source commit passed project import, a 120-frame main-scene smoke, and all seven Godot suites. This custom build is not the official release binary. Official editor/templates/manifest bytes remain unobtained because approved GitHub release URLs redirect to `objects.githubusercontent.com`; Dropbox filename searches found no alternate artifact. No official archive checksum or SHA-512 manifest entry was verified. Rendered visual QA, Android export, and physical touch/device acceptance remain open because no display, Android toolchain, templates, emulator, or device is available. The original checkout's history discrepancy remains preserved; the verified baseline and missing-commit details are below. See [`REPOSITORY_BASELINE.md`](REPOSITORY_BASELINE.md) and [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md). Do not start M6.
+Last updated: **2026-12-14**. M6 renewable-energy implementation is active on branch `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`. M6 is **implemented in source but not yet runtime-validated or accepted**. Do not start M7.
 
-## Project baseline and history provenance
+## Evidence boundary
 
-- Godot 4.8-stable project for an original Android-first, offline single-player SolarWorld; see `TECHNICAL_SPECIFICATION.md`, `DEVELOPMENT_ROADMAP.md`, `BUILD_ENVIRONMENT.md`, and `FEATURE_PARITY_TRACKER.md`.
-- Current Arena branch: `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`. Keep review corrections on this branch.
-- At the read-only audit, the original `/home/user/Solar-punk` checkout was shallow at `0c14e8777b8b470557aa50ef6add98656f507c67`; its worktree had a modified `README.md` and 205 untracked paths, and its local object database did not contain remote baseline `c87ee82defe637c2301642826f813d0b32ab7e3a`. The original checkout was preserved without recovery integration or ref changes.
-- A separate, non-shallow bare clone of the configured GitHub repository verified `refs/heads/arena/426bb461-solar-punk` at `c87ee82defe637c2301642826f813d0b32ab7e3a`, tree `ff387391637ec43b1370862fd558112c63c79378`, parent `0c14e8777b8b470557aa50ef6add98656f507c67`, and a two-commit graph; it has no tags. The current original checkout and this remote history discrepancy were not reconciled.
-- The recovery archive `/tmp/solarworld-recovery-snapshot.idOcPu/solarworld-working-tree-and-git.tar` was preserved and verified with SHA-256 `42700a38ed3e415c88fc025c2d55db2d3df0a6d2f719d4c7f22c77947fd469c2`.
-- Expected documentation commit `f618821fa9c0f1c0f4b4ad119a2282b58a555e6f` was absent from the original local objects and verified bare clone; GitHub API returned “No commit found for SHA.” It was not recreated. The full-project baseline records a source snapshot, not reconstructed milestone history; see `REPOSITORY_BASELINE.md`.
-- No feature-parity row is Complete. Headless implementation/tests do not establish rendered quality, official Godot export, Android compatibility, or device acceptance.
+- M5 was validated separately on exact baseline `78e882fe6ba2cd20c037651d069f94ed00c50fe8`. GitHub Actions run [49722818418](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49722818418) passed the seven existing Godot suites, rendered screenshot capture, Android debug APK export, and APK verification after an earlier Gradle Kotlin-plugin resolution failure. The three 1280×720 M5 screenshots were reviewed. This is historical M5 evidence, **not** M6 validation.
+- There is no local `godot`/`godot4` executable. The M6 workflow uses official Godot 4.8-stable and pinned Android tooling. A successful run on the current M6 commit is still required.
+- M6 formatter/linter, Python/static checks, `git diff --check`, official Godot import/smoke/suites, screenshot review and APK verification are tracked as separate gates. Do not infer rendered correctness, Android-device behavior, or parity completion from source presence.
 
-## M4 building, construction and crafting — implementation summary
+## M4–M5 foundation retained
 
-- Four original data-driven building definitions provide free placement, coordinate-grid snapping, quarter-turn rotation, safe-ground/edge/slope/distance/collision/overlap checks, costs/refunds, dismantling, and active-island persistence. Farm plots, animals, and utilities are included in current placement-conflict checks.
-- Two original recipes and a Field Workbench route through atomic inventory transactions. A powered Smart Workbench, nearby enabled-chest/range workflow, connector/tag snapping, support/water rules, relocation/durability, complete source catalogue, and mobile/visual review remain open.
-- Placed structures persist stable IDs, definitions, positions, rotations, placement modes, and an ordinal in the active island runtime state. The SaveManager envelope remains version 1 and gameplay snapshot schema 3; older M2/M3 payload compatibility was historically tested.
+- The project remains an original Android-first, offline single-player SolarWorld. The repository's recoverable Git history starts at `0c14e8777b8b470557aa50ef6add98656f507c67`; it does not reconstruct missing M1–M4 commits.
+- M4 provides four original building definitions, free/grid placement, validation, costs/refunds, dismantling, two recipes, atomic inventory transactions and active-island structure persistence.
+- M5 adds a bounded original prototype: two soil/crop definitions, farm plots, planting/growth/watering/harvest pickups, a raincatch cistern, basket storage/starter kit, one Mossback Forager care/invitation/truffle loop, save state and keyboard/mobile Farm panel.
+- The M5 CI result does not cover physical Android touch/safe areas, device performance, release AAB/signing, or source-complete parity. These remain open release gates.
 
-## M5 farming and animals — implementation summary
+## M6 renewable-energy implementation
 
-- `scripts/world/island_farm_runtime.gd` owns original soil/crop catalogues, plots, animal instances, safe placement, starter-pack state, and M5 preflight/restore; `IslandScene` delegates M5 runtime state. Island runtime schema and SaveManager envelope versions remain unchanged.
-- Two soil resources and two crops support stable-ID plots, fiber-cost preparation, planting, growth/health/moisture, finite flask watering and cistern water, harvest pickups, Farm Basket storage, and a one-time persisted starter kit.
-- One original Mossback Forager species has simple wander/rooting, hunger/condition/trust, invitation costs and safe placement, feeding, truffle discovery/collection, stable identity, and persisted state. A Forager Meal is a hand-crafting recipe used for care; there is no player hunger/thirst or cooking-station system.
-- A Farm HUD panel routes plot and animal actions through keyboard F and a mobile FARM button. Rendered visual/mobile usability review, physical safe-area and multitouch testing remain open.
-- Fresh M5 headless validation with custom source-built Godot `4.8.stable.custom_build.6b1d9928d` passed editor import, the 120-frame main-scene smoke, and all seven suites, including crop transitions, conservation/capacity, animal care/invitation, storage, save/load, malformed input, M2/M3/M4 compatibility, and farm-aware placement. This is not official-release evidence; the official binary remains blocked.
-- Not implemented/verified: source-complete crop/species/recipe catalogues, weather/offline growth, automated irrigation, player survival effects, Android/device behavior, visual review, physical multitouch, and performance.
+- Five original energy-enabled structures are registered in the nine-building catalogue: Solar Panel, Wind Turbine, Battery Bank, Wireless Power Relay and Smart Workbench. A Conductive Coil item/recipe powers the relay crafting loop.
+- `RenewableEnvironment` provides island-seeded weather/wind and a 600-second day; `IslandEnergyRuntime` computes solar/wind output, wireless topology, deterministic consumer dispatch, battery limits/efficiency, device status and energy serialization.
+- The Smart Workbench is a real power-gated consumer. Craft selection and confirmation recheck power; loss before confirmation is designed to preserve inventory. The implementation does not yet include nearby enabled-chest toggles, placement/range previews, hydropower, cabled connectors or logic devices.
+- Island energy schema 1 is nested under the existing island `energy` runtime key. Battery records and environment state are preflight-validated; old snapshots with no energy state receive defaults. The SaveManager envelope and gameplay snapshot schema are unchanged.
+- The HUD adds live generation/consumption/storage/network/weather/device information and an optional wireless-link visualization. A responsive energy management panel has focused text/UI tests.
+- New M6 suites cover environment, generation, storage, atomic/multi-consumer dispatch, relay connectivity, persistence/malformed restore, powered crafting and HUD state. Tests and a live M6 screenshot capture are wired into the official workflow but remain unrun on this branch.
 
-## M3 foundation retained
+## Current validation status
 
-- `PlayerController`, the player rig and an original articulated primitive-built field character provide movement, sprint, jump, gravity, floor snap, collisions, and fall recovery. `CameraManager` supports first-/third-person views; the interaction detector provides range/occlusion checks and target prompts.
-- `MobileControls` and the virtual joystick route touch movement, jump/sprint, look, USE, camera, BUILD and FARM actions; responsive sizing and safe-area margins are implemented, but physical multitouch/cutout ergonomics remain unverified.
-- The authored home-island resources and stable-ID pickups transfer only accepted inventory quantities. `WorldManager`, `IslandScene`, `InventorySystem`, `AppBootstrap`, and `SaveManager` preserve inventory and active-island state within the implemented scope. This is not a full multi-island registry/travel system.
+| Gate | Current status |
+|---|---|
+| Project validator and Python contracts | **PASS** — `tools/validate_project.py` and all 26 Python tests on the current worktree. |
+| GDScript format/lint | **PASS** — 64 files unchanged by `gdformat --check`; `gdlint` reports no problems. |
+| Whitespace and resources | **PASS** — validator resolves project resources; `git diff --check`, trailing-whitespace scan across 143 text files, and relative Markdown-link scan (86 links) are clean. |
+| Godot 4.8 editor import and 120-frame main-scene smoke | **Pending for M6.** No local Godot executable; run the pinned official workflow. |
+| Godot regression suites | M5's seven suites passed on the earlier M5 head. Current workflow includes those plus `energy_systems`, `energy_dispatch`, and `energy_management_panel`; all ten must pass on the M6 head. |
+| M6 rendered screenshot | **Pending.** Inspect the generated main/Farm/animal/energy screenshot artifacts before making visual claims. |
+| Android debug APK | M5 exact-head workflow passed. Re-export and verify for the M6 commit. |
+| Physical Android, Compatibility renderer, AAB/release signing, touch/safe-area, performance/thermal/battery | **Open; not covered by the M5 or M6 headless/CI gates.** |
+| Feature parity | No feature row or roadmap phase is marked Complete. Current reference catalogues and platform scope remain open. |
 
-## Validation and release-availability record
-
-### Current M5 follow-up — 2026-12-14
-
-- Fresh `python3 tools/validate_project.py`: **PASS**; Python unittest discovery: **25 PASS**; `gdformat --check scripts tests/godot`: **51 files unchanged**; `gdlint scripts tests/godot`: **PASS**.
-- Verified upstream source commit `6b1d9928daae3867beddb1110a99468b4b09cf34` produced the custom headless editor `4.8.stable.custom_build.6b1d9928d`. Project import, 120-frame smoke, and all seven GDScript suites exited 0. This is a source-derived custom build, not the official release binary or export template.
-- Official download metadata is available, but the official assets/manifest could not be retrieved from the allowed network routes; release URLs redirect to `objects.githubusercontent.com`. Dropbox searches found no matching archive. No official archive or SHA-512 manifest content/checksum was independently verified.
-- No rendered visual session or physical Android/touch QA was possible: no display server/Xvfb, official templates, Android SDK/JDK/NDK, `adb`, emulator, or device. Automated headless mobile-control/layout assertions passed but are not a substitute.
-
-### Latest prior baseline-preparation report — engine-independent checks
-
-The latest prior baseline-preparation report records the following checks as passing. They were historical and **not rerun during that earlier documentation-only recovery**; current follow-up results are recorded above.
-
-| Check | Reported result | Evidence boundary |
-|---|---|---|
-| `PYTHONDONTWRITEBYTECODE=1 python3 tools/validate_project.py` | **PASS** | Static project/config/resource checks; not a Godot engine or runtime test. |
-| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/python -v` | **PASS — 25 tests** | Python contract/tracker checks; does not execute GDScript. |
-| `/tmp/solarworld-gdtoolkit-venv/bin/gdformat --check scripts tests/godot` | **PASS — 51 files unchanged** | Third-party formatter/parser; not the Godot engine compiler. |
-| `/tmp/solarworld-gdtoolkit-venv/bin/gdlint scripts tests/godot` | **PASS** | Static lint only. |
-| Baseline `git diff --check` | **PASS, as reported** | Whitespace check only; not a runtime result. |
-
-### Official release and M5 runtime boundary
-
-| Check / artifact | Result | Evidence / limitation |
-|---|---|---|
-| Official Godot `4.8-stable` release metadata | **VERIFIED** | Read-only GitHub API metadata lists the official editor, matching templates, and SHA-512 manifest asset; metadata is not file content. |
-| Official editor/template downloads | **BLOCKED / NOT OBTAINED** | Approved GitHub release URLs return HTTP 302 to `objects.githubusercontent.com`, outside the outbound allowlist; Dropbox filename searches found no matching artifacts. |
-| SourceForge access | **NOT CONTACTED** | SourceForge is outside the outbound allowlist; no request was sent. |
-| Official manifest/archive checksums | **NOT VERIFIED** | Only API-advertised SHA-256 digests/sizes are available; no official archive or SHA-512 manifest bytes were downloaded. |
-| Custom-source headless M5 runtime checks | **PASS** | Verified upstream source commit built as `4.8.stable.custom_build.6b1d9928d`; import, 120-frame smoke, and seven suites exited 0. Not an official release binary. |
-| Rendered visual, Android export/device, physical touch | **NOT RUN / NOT VERIFIED** | No display/Xvfb, official templates, Android toolchain, emulator, or device; no APK/AAB. |
-
-## Review boundary
-
-M5 is **not accepted**. Keep parity statuses incomplete and do not start M6. The custom-source headless import, smoke, and seven suites passed; continue M5 automatically by addressing any new defects and rerunning affected checks. The official release binary/templates remain blocked, so repeat the engine gates with the official build if an approved route becomes available. Rendered visual review, both renderer exports, APK/AAB and Android-device checks, physical touch/safe-area testing, and a representative-device performance matrix remain open.
+See [`MILESTONE_6_RENEWABLE_ENERGY.md`](MILESTONE_6_RENEWABLE_ENERGY.md), [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md), [`FEATURE_PARITY_TRACKER.md`](FEATURE_PARITY_TRACKER.md), [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md), and [`NEXT_TASK.md`](NEXT_TASK.md).

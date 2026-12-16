@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.wind_turbine"
+display_name = "Wind Turbine"
+description = "A compact turbine whose output follows the island wind and safety cut-out."
+visual_kind = &"wind_turbine"
+footprint = Vector2(2.2, 2.2)
+collision_height = 5.6
+maximum_surface_variation = 0.38
+snap_size = 0.5
+energy_role = &"wind_generator"
+rated_output_kw = 2.0
+generator_efficiency = 0.86
+connection_range_m = 13.0
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 6}, {"item_id": &"solarworld.material.fiber_cord", "quantity": 4}, {"item_id": &"solarworld.material.stone", "quantity": 4}])

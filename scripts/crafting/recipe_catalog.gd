@@ -11,6 +11,7 @@ func load_default_recipes() -> bool:
 				"res://data/recipes/fiber_cord.tres",
 				"res://data/recipes/timber_plank.tres",
 				"res://data/recipes/forager_meal.tres",
+				"res://data/recipes/conductive_coil.tres",
 			]
 		)
 	)

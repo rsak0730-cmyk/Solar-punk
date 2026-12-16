@@ -14,6 +14,16 @@ const VALID_ID_CHARACTERS: String = (
 @export_range(0.1, 2.0, 0.05) var maximum_surface_variation: float = 0.45
 @export_range(0.25, 2.0, 0.25) var snap_size: float = 0.5
 @export var workstation_id: StringName = &""
+@export var energy_role: StringName = EnergyContract.ROLE_NONE
+@export_range(0.0, 20.0, 0.05) var rated_output_kw: float = 0.0
+@export_range(0.0, 1.0, 0.01) var generator_efficiency: float = 0.0
+@export_range(0.0, 100.0, 0.1) var storage_capacity_kwh: float = 0.0
+@export_range(0.0, 32.0, 0.1) var connection_range_m: float = 0.0
+@export_range(0.0, 20.0, 0.05) var consumer_power_kw: float = 0.0
+@export_range(0.5, 1.0, 0.01) var charge_efficiency: float = 1.0
+@export_range(0.5, 1.0, 0.01) var discharge_efficiency: float = 1.0
+@export_range(0.0, 20.0, 0.05) var maximum_charge_kw: float = 0.0
+@export_range(0.0, 20.0, 0.05) var maximum_discharge_kw: float = 0.0
 @export var costs: Array[Dictionary] = []
 
 
@@ -21,7 +31,20 @@ func is_valid() -> bool:
 	return (
 		_is_domain_id(building_id, "solarworld.building.")
 		and not display_name.strip_edges().is_empty()
-		and visual_kind in [&"platform", &"screen", &"canopy", &"workbench"]
+		and (
+			visual_kind
+			in [
+				&"platform",
+				&"screen",
+				&"canopy",
+				&"workbench",
+				&"solar_panel",
+				&"wind_turbine",
+				&"battery",
+				&"wireless_relay",
+				&"smart_workbench",
+			]
+		)
 		and is_finite(footprint.x)
 		and is_finite(footprint.y)
 		and footprint.x >= 0.6
@@ -38,12 +61,84 @@ func is_valid() -> bool:
 		and snap_size >= 0.25
 		and snap_size <= 2.0
 		and _workstation_id_is_valid()
+		and _energy_spec_is_valid()
 		and _costs_are_valid()
 	)
 
 
 func _workstation_id_is_valid() -> bool:
 	return str(workstation_id).is_empty() or _is_domain_id(workstation_id, "solarworld.station.")
+
+
+func _energy_spec_is_valid() -> bool:
+	if (
+		not is_finite(rated_output_kw)
+		or rated_output_kw < 0.0
+		or not is_finite(generator_efficiency)
+		or generator_efficiency < 0.0
+		or generator_efficiency > 1.0
+		or not is_finite(storage_capacity_kwh)
+		or storage_capacity_kwh < 0.0
+		or not is_finite(connection_range_m)
+		or connection_range_m < 0.0
+		or not is_finite(consumer_power_kw)
+		or consumer_power_kw < 0.0
+		or not is_finite(charge_efficiency)
+		or charge_efficiency < 0.5
+		or charge_efficiency > 1.0
+		or not is_finite(discharge_efficiency)
+		or discharge_efficiency < 0.5
+		or discharge_efficiency > 1.0
+		or not is_finite(maximum_charge_kw)
+		or maximum_charge_kw < 0.0
+		or not is_finite(maximum_discharge_kw)
+		or maximum_discharge_kw < 0.0
+	):
+		return false
+	match energy_role:
+		EnergyContract.ROLE_NONE:
+			return (
+				rated_output_kw == 0.0
+				and storage_capacity_kwh == 0.0
+				and connection_range_m == 0.0
+				and consumer_power_kw == 0.0
+				and maximum_charge_kw == 0.0
+				and maximum_discharge_kw == 0.0
+			)
+		EnergyContract.ROLE_SOLAR, EnergyContract.ROLE_WIND:
+			return (
+				rated_output_kw > 0.0
+				and generator_efficiency > 0.0
+				and connection_range_m >= 1.0
+				and storage_capacity_kwh == 0.0
+				and consumer_power_kw == 0.0
+			)
+		EnergyContract.ROLE_BATTERY:
+			return (
+				storage_capacity_kwh > 0.0
+				and connection_range_m >= 1.0
+				and maximum_charge_kw > 0.0
+				and maximum_discharge_kw > 0.0
+				and rated_output_kw == 0.0
+				and consumer_power_kw == 0.0
+			)
+		EnergyContract.ROLE_RELAY:
+			return (
+				connection_range_m >= 1.0
+				and rated_output_kw == 0.0
+				and storage_capacity_kwh == 0.0
+				and consumer_power_kw == 0.0
+			)
+		EnergyContract.ROLE_CONSUMER:
+			return (
+				consumer_power_kw > 0.0
+				and connection_range_m >= 1.0
+				and rated_output_kw == 0.0
+				and storage_capacity_kwh == 0.0
+				and maximum_charge_kw == 0.0
+				and maximum_discharge_kw == 0.0
+			)
+	return false
 
 
 func _costs_are_valid() -> bool:

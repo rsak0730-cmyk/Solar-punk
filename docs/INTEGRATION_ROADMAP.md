@@ -5,8 +5,8 @@
 
 ## Non-negotiable entry gates
 
-1. **Phase 1 remains the official release/device gate.** The [Phase 1 validation report](PHASE_1_VALIDATION_REPORT.md) records the initial `BLOCKED / not passed` result. A 2026-12-14 custom Godot 4.8 source build passed M5 headless import, smoke and seven suites, but it is not the official executable/templates and does not close the Android export/device gate. No Android device result exists.
-2. **Explicit approval is required before dependency integration.** This roadmap is a recommendation, not approval. Until approval, do not add plugins, binaries, submodules or project settings. Any separate gameplay work requires its own user authorization. Continue only the currently authorized M5 farming/animals work, which adds no third-party dependency; its validation status is recorded in `NEXT_TASK.md`. Do not begin M6.
+1. **Phase 1 remains an open physical-device/release gate.** M5's exact-head official Godot workflow passed editor import, headless suites, screenshot capture, Android debug APK export and APK verification. That result does not establish physical Android, renderer-matrix, touch, performance, release AAB or current M6 acceptance. The [Phase 1 validation report](PHASE_1_VALIDATION_REPORT.md) remains a historical record of the initial blocked environment attempt.
+2. **Explicit approval is required before dependency integration.** This roadmap is a recommendation, not approval. Do not add plugins, binaries, submodules or project settings without explicit review. The approved M6 energy slice uses built-in Godot/runtime code and adds no third-party dependency; do not start M7 or treat this approval as authorization for Terrain3D or another dependency.
 3. **Keep SolarWorld's project decisions:** Godot `4.8-stable`; Android-first; Mobile renderer primary and Compatibility alternative; ARM64 baseline; offline single-player; handcrafted progression/landmark world; deterministic procedural exploration islands only as an additional SolarWorld feature; switchable first-/third-person cameras; adaptive graphics; multiplayer later.
 4. **No compatibility claims without their evidence level.** An upstream release statement or ARM64 library filename does not prove the exact SolarWorld export/device/renderer works. Do not mark features Complete based on this audit.
 
@@ -18,7 +18,7 @@ The original Phase 0 audit itself was documentation-only. Keep any future depend
 
 ## Phase 1 — Unblock and pass the existing Godot/Android gate
 
-**This phase is required before the optional Terrain3D spike or any official Android/device acceptance claim.** The separately authorized M2/M3 gameplay slices do not pass this gate. Provide the approved Godot `4.8-stable` binary and matching export templates plus the Godot 4.8-required Android toolchain. The repository pins Java 17, Android Build Tools 36.0.0, target API 36, Mobile minimum API 24, Compatibility minimum API 21 and ARM64, but does not pin the Android NDK. Resolve the required NDK from the matching Godot templates; do not guess it.
+**This phase is required before the optional Terrain3D spike or any full Android/device acceptance claim.** M5's separate official CI APK/export pass proves the automated build route, not physical-device support. Use Godot `4.8-stable` and matching templates plus the pinned Android toolchain: Java 17, Android Build Tools 36.1.0, target API 36, Mobile minimum API 24, Compatibility minimum API 21, ARM64 and Android NDK 29.0.14206865 (see `tools/versions.env`).
 
 Run and record:
 
@@ -104,4 +104,4 @@ If the spike fails or approval is withheld, use Godot `SurfaceTool`/`ArrayMesh` 
 - Before a rollback, export/back up any terrain inputs and player-edit data; never erase save data as a side effect of removing the plugin.
 - Remove only plugin binaries/resources/settings and their scene references, restore the built-in fallback, reimport with the pinned Godot editor, then rerun the same tests and Android exports.
 - Record each failure with exact version, renderer, ABI, command, device/OS and logs. A generic upstream support statement is not a substitute for a SolarWorld pass.
-- Current state: no dependency runtime changes exist to roll back; Phase 1's official Android/export gate remains blocked; the Terrain3D spike is deferred. M5 adds no third-party runtime dependency and remains unaccepted; continue only M5 and do not begin M6.
+- Current state: no dependency runtime changes exist to roll back; Phase 1's physical-device/release gate remains open; the Terrain3D spike is deferred. M6's approved energy implementation adds no third-party runtime dependency. Stop after M6; do not begin M7 or a dependency integration without separate explicit approval.

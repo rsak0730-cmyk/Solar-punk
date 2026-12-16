@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.battery"
+display_name = "Battery Bank"
+description = "Stores surplus renewable electricity and discharges it to connected loads."
+visual_kind = &"battery"
+footprint = Vector2(1.8, 1.8)
+collision_height = 1.75
+maximum_surface_variation = 0.38
+snap_size = 0.5
+energy_role = &"battery"
+storage_capacity_kwh = 12.0
+connection_range_m = 12.0
+charge_efficiency = 0.94
+discharge_efficiency = 0.90
+maximum_charge_kw = 2.0
+maximum_discharge_kw = 1.5
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 3}, {"item_id": &"solarworld.material.stone", "quantity": 4}, {"item_id": &"solarworld.material.fiber_cord", "quantity": 2}])

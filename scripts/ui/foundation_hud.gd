@@ -16,6 +16,8 @@ signal recipe_selected(recipe_id: StringName)
 signal craft_confirm_requested
 signal craft_cancel_requested
 signal farm_panel_toggled(opened: bool)
+signal energy_panel_toggled(opened: bool)
+signal energy_visualization_toggled(enabled: bool)
 signal farm_crop_selected(crop_id: StringName)
 signal farm_soil_selected(soil_id: StringName)
 signal farm_prepare_requested
@@ -47,7 +49,9 @@ var _refresh_elapsed: float = 0.0
 var _build_button: Button
 var _craft_button: Button
 var _farm_button: Button
+var _energy_button: Button
 var _farm_panel: PanelContainer
+var _energy_panel: EnergyManagementPanel
 var _farm_action_grid: GridContainer
 var _farm_status_label: Label
 var _farm_crop_option: OptionButton
@@ -152,7 +156,7 @@ func _build_interface() -> void:
 	panel.anchor_bottom = 0.0
 	panel.offset_left = 18.0
 	panel.offset_top = 18.0
-	panel.offset_right = 650.0
+	panel.offset_right = 720.0
 	panel.offset_bottom = 190.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _make_panel_style())
@@ -203,6 +207,11 @@ func _build_interface() -> void:
 	_farm_button.custom_minimum_size = Vector2(66.0, 38.0)
 	_farm_button.pressed.connect(toggle_farm_panel)
 	controls.add_child(_farm_button)
+	_energy_button = Button.new()
+	_energy_button.text = "Power"
+	_energy_button.custom_minimum_size = Vector2(72.0, 38.0)
+	_energy_button.pressed.connect(toggle_energy_panel)
+	controls.add_child(_energy_button)
 	_status_label = Label.new()
 	_status_label.text = "Starting..."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -230,7 +239,7 @@ func _build_interface() -> void:
 	_performance_label = Label.new()
 	_performance_label.text = (
 		"WASD / joystick move · Shift sprint · Space jump · E / USE · "
-		+ "B build · F farm · drag look · C camera · F5 save"
+		+ "B build · F farm · P power · drag look · C camera · F5 save"
 	)
 	_performance_label.add_theme_color_override("font_color", Color(0.88, 0.94, 0.9, 1.0))
 	_performance_label.add_theme_font_size_override("font_size", 13)
@@ -364,6 +373,7 @@ func _build_gameplay_panels(root: Control) -> void:
 	craft_layout.add_child(craft_actions)
 	_craft_panel.visible = false
 	_build_farm_panel(root)
+	_build_energy_panel(root)
 
 
 func _build_farm_panel(root: Control) -> void:
@@ -450,6 +460,27 @@ func _build_farm_panel(root: Control) -> void:
 	panel.visible = false
 
 
+func _build_energy_panel(root: Control) -> void:
+	_energy_panel = EnergyManagementPanel.new()
+	_energy_panel.name = "EnergyPanel"
+	_energy_panel.anchor_left = 1.0
+	_energy_panel.anchor_top = 0.0
+	_energy_panel.anchor_right = 1.0
+	_energy_panel.anchor_bottom = 1.0
+	_energy_panel.offset_left = -498.0
+	_energy_panel.offset_top = 204.0
+	_energy_panel.offset_right = -18.0
+	_energy_panel.offset_bottom = -76.0
+	_energy_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	_energy_panel.close_requested.connect(toggle_energy_panel)
+	_energy_panel.visualization_toggled.connect(_on_energy_visualization_toggled)
+	root.add_child(_energy_panel)
+
+
+func _on_energy_visualization_toggled(enabled: bool) -> void:
+	energy_visualization_toggled.emit(enabled)
+
+
 func _add_farm_action(
 	parent: GridContainer, action_key: String, label: String, action: Callable
 ) -> void:
@@ -512,60 +543,23 @@ func _make_panel_style() -> StyleBoxFlat:
 
 
 func _layout_responsive_ui() -> void:
-	if not is_instance_valid(_foundation_panel) or not is_instance_valid(_footer_panel):
-		return
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		return
-	var safe: Vector4 = HudSafeArea.get_margins(viewport_size)
-	var compact: bool = viewport_size.x < 720.0
-	var available_width: float = maxf(240.0, viewport_size.x - safe.x - safe.z - 32.0)
-	var header_width: float = minf(632.0, available_width)
-	_foundation_panel.offset_left = safe.x + 16.0
-	_foundation_panel.offset_top = safe.y + 16.0
-	_foundation_panel.offset_right = _foundation_panel.offset_left + header_width
-	_foundation_panel.offset_bottom = safe.y + (238.0 if compact else 190.0)
-	_footer_panel.visible = not compact
-	_footer_panel.offset_left = safe.x + 16.0
-	_footer_panel.offset_right = _footer_panel.offset_left + minf(750.0, available_width)
-	_footer_panel.offset_bottom = -safe.w - 18.0
-	_footer_panel.offset_top = _footer_panel.offset_bottom - 42.0
-	var panel_width: float = minf(374.0, available_width)
-	var panel_top: float = safe.y + (250.0 if compact else 204.0)
-	var panel_bottom: float = -safe.w - 76.0
-	if viewport_size.y - safe.y - safe.w < 520.0:
-		panel_top = safe.y + maxf(190.0, viewport_size.y * 0.34)
-		panel_bottom = -safe.w - 54.0
-	for panel in [_build_panel, _craft_panel]:
-		if not is_instance_valid(panel):
-			continue
-		panel.offset_left = -panel_width - safe.z - 16.0
-		panel.offset_top = panel_top
-		panel.offset_right = -safe.z - 16.0
-		panel.offset_bottom = panel_bottom
-		panel.custom_minimum_size = Vector2(0.0, panel.custom_minimum_size.y)
-	if is_instance_valid(_farm_panel):
-		var farm_panel_width: float = minf(480.0, available_width)
-		_farm_panel.offset_left = -farm_panel_width - safe.z - 16.0
-		_farm_panel.offset_top = panel_top
-		_farm_panel.offset_right = -safe.z - 16.0
-		_farm_panel.offset_bottom = panel_bottom
-		_farm_panel.custom_minimum_size = Vector2(
-			farm_panel_width, _farm_panel.custom_minimum_size.y
+	(
+		FoundationHudLayout
+		. apply_layout(
+			self,
+			{
+				"foundation": _foundation_panel,
+				"footer": _footer_panel,
+				"build": _build_panel,
+				"craft": _craft_panel,
+				"farm": _farm_panel,
+				"energy": _energy_panel,
+				"farm_action_grid": _farm_action_grid,
+				"prompt": _prompt_panel,
+				"feedback": _feedback_label,
+			}
 		)
-	if is_instance_valid(_farm_action_grid):
-		_farm_action_grid.columns = 1 if compact else 2
-	var prompt_width: float = minf(540.0, available_width)
-	_prompt_panel.offset_left = -prompt_width * 0.5
-	_prompt_panel.offset_right = prompt_width * 0.5
-	_prompt_panel.offset_bottom = -safe.w - 108.0
-	_prompt_panel.offset_top = _prompt_panel.offset_bottom - 46.0
-	_prompt_panel.custom_minimum_size = Vector2(prompt_width, 46.0)
-	var feedback_width: float = minf(640.0, available_width)
-	_feedback_label.offset_left = -feedback_width * 0.5
-	_feedback_label.offset_right = feedback_width * 0.5
-	_feedback_label.offset_bottom = -safe.w - 166.0
-	_feedback_label.offset_top = _feedback_label.offset_bottom - 36.0
+	)
 
 
 func set_available_buildings(buildings: Array[BuildingDefinition]) -> void:
@@ -628,6 +622,11 @@ func update_farming_state(state: Dictionary) -> void:
 	_set_farm_button_enabled("invite", bool(state.get("can_invite_animal", false)))
 
 
+func update_energy_state(state: Dictionary) -> void:
+	if is_instance_valid(_energy_panel):
+		_energy_panel.update_state(state)
+
+
 func _set_farm_button_enabled(action_key: String, enabled: bool) -> void:
 	var button: Button = _farm_buttons.get(action_key) as Button
 	if is_instance_valid(button):
@@ -652,12 +651,31 @@ func show_farm_panel(enabled: bool) -> void:
 	if enabled:
 		_build_panel.visible = false
 		_craft_panel.visible = false
+		_energy_panel.visible = false
+		_energy_button.text = "Power"
 	farm_panel_toggled.emit(enabled)
 
 
 func toggle_farm_panel() -> void:
 	if is_instance_valid(_farm_panel):
 		show_farm_panel(not _farm_panel.visible)
+
+
+func show_energy_panel(enabled: bool) -> void:
+	if not is_instance_valid(_energy_panel):
+		return
+	_energy_panel.visible = enabled
+	_energy_button.text = "Power ×" if enabled else "Power"
+	if enabled:
+		_build_panel.visible = false
+		_craft_panel.visible = false
+		_farm_panel.visible = false
+	energy_panel_toggled.emit(enabled)
+
+
+func toggle_energy_panel() -> void:
+	if is_instance_valid(_energy_panel):
+		show_energy_panel(not _energy_panel.visible)
 
 
 func _on_farm_crop_option_selected(index: int) -> void:
@@ -945,67 +963,10 @@ func _on_inventory_changed(_owner_id: StringName, _revision: int) -> void:
 
 
 func _refresh_inventory() -> void:
-	if not is_instance_valid(_inventory_label) or not is_instance_valid(_player):
-		return
-	var inventory: InventorySystem = _player.inventory
-	var occupied_slots: int = 0
-	for stack in inventory.get_all_slots():
-		if not stack.is_empty():
-			occupied_slots += 1
-	var fiber_count: int = inventory.get_item_count(&"solarworld.material.plant_fiber")
-	var wood_count: int = inventory.get_item_count(&"solarworld.material.wood")
-	var stone_count: int = inventory.get_item_count(&"solarworld.material.stone")
-	var cord_count: int = inventory.get_item_count(&"solarworld.material.fiber_cord")
-	var plank_count: int = inventory.get_item_count(&"solarworld.material.timber_plank")
-	var sunbean_count: int = inventory.get_item_count(&"solarworld.seed.sunbean")
-	var cloudroot_count: int = inventory.get_item_count(&"solarworld.seed.cloudroot")
-	var water_count: int = inventory.get_item_count(&"solarworld.liquid.rainwater_flask")
-	var meal_count: int = inventory.get_item_count(&"solarworld.food.forager_meal")
-	var backpack_summary: String = (
-		"Pack %d/%d · Fiber %d · Wood %d · Stone %d · Cord %d · Plank %d"
-		% [
-			occupied_slots,
-			inventory.get_slot_count(),
-			fiber_count,
-			wood_count,
-			stone_count,
-			cord_count,
-			plank_count,
-		]
-	)
-	var farm_summary: String = (
-		"Seeds %d/%d · Water %d · Meals %d"
-		% [sunbean_count, cloudroot_count, water_count, meal_count]
-	)
-	_inventory_label.text = backpack_summary + "\n" + farm_summary
+	FoundationHudStatus.refresh_inventory(_player, _inventory_label)
 
 
 func _update_status() -> void:
-	if not is_instance_valid(_status_label) or not is_instance_valid(_performance_label):
-		return
-	if Time.get_ticks_msec() < _notice_expires_msec:
-		_status_label.text = _notice_text
-	else:
-		var quality: Dictionary = {}
-		if is_instance_valid(_quality_manager):
-			var raw_quality: Variant = _quality_manager.call("get_status")
-			if raw_quality is Dictionary:
-				quality = raw_quality
-		else:
-			quality = {"requested_mode": "adaptive", "active_profile": "medium"}
-		var mode_name: String = str(quality.get("requested_mode", "adaptive")).capitalize()
-		var profile_name: String = str(quality.get("active_profile", "medium")).capitalize()
-		var frame_ms: float = float(quality.get("p90_frame_ms", 0.0))
-		var benchmark_text: String = (
-			" · calibrating" if bool(quality.get("is_assessing", false)) else ""
-		)
-		var frame_text: String = " · p90 %.1f ms" % frame_ms if frame_ms > 0.0 else ""
-		_status_label.text = (
-			"Graphics: %s / %s%s%s" % [mode_name, profile_name, frame_text, benchmark_text]
-		)
-	var fps: int = Engine.get_frames_per_second()
-	var performance_text: String = (
-		"FPS %d  ·  WASD / joystick move  ·  Shift sprint  ·  Space jump  ·  "
-		+ "E use  ·  B build  ·  F farm  ·  drag / mouse look  ·  C camera  ·  F5 save"
+	FoundationHudStatus.update_status(
+		_status_label, _performance_label, _quality_manager, _notice_text, _notice_expires_msec
 	)
-	_performance_label.text = performance_text % fps

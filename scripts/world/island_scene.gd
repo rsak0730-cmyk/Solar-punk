@@ -45,6 +45,7 @@ var _building_catalog: BuildingCatalog = BuildingCatalog.new()
 var _placement_validator: BuildingPlacementValidator = BuildingPlacementValidator.new()
 var _terrain_collision_body: StaticBody3D
 var _farm_runtime: IslandFarmRuntime
+var _energy_runtime: IslandEnergyRuntime
 
 @onready var spawn_point: Marker3D = $SpawnPoint
 @onready var _terrain_visuals: Node3D = $TerrainVisuals
@@ -57,6 +58,7 @@ var _farm_runtime: IslandFarmRuntime
 @onready var _animals_root: Node3D = $Animals
 @onready var _farm_utilities_root: Node3D = $FarmUtilities
 @onready var _farm_storage_root: Node3D = $FarmStorage
+@onready var _energy_visualization_root: Node3D = $EnergyVisualization
 
 
 func _ready() -> void:
@@ -78,6 +80,9 @@ func _ready() -> void:
 	if not _setup_farm_runtime():
 		push_error("IslandScene could not initialize farming and animal runtime services.")
 		return
+	if not _setup_energy_runtime():
+		push_error("IslandScene could not initialize renewable energy services.")
+		return
 	_build_fall_recovery()
 	_built = true
 
@@ -90,6 +95,8 @@ func _process(delta: float) -> void:
 		return
 	if is_instance_valid(_farm_runtime):
 		_farm_runtime.simulate(delta)
+	if is_instance_valid(_energy_runtime):
+		_energy_runtime.simulate(delta)
 
 
 func _setup_farm_runtime() -> bool:
@@ -110,6 +117,20 @@ func _setup_farm_runtime() -> bool:
 
 func get_farm_runtime() -> IslandFarmRuntime:
 	return _farm_runtime if is_instance_valid(_farm_runtime) else null
+
+
+func _setup_energy_runtime() -> bool:
+	var visualizer := EnergyNetworkVisualizer.new()
+	visualizer.name = "EnergyNetworkVisualizer"
+	_energy_visualization_root.add_child(visualizer)
+	_energy_runtime = IslandEnergyRuntime.new()
+	_energy_runtime.name = "EnergyRuntime"
+	add_child(_energy_runtime)
+	return _energy_runtime.configure(self, _building_catalog, visualizer)
+
+
+func get_energy_runtime() -> IslandEnergyRuntime:
+	return _energy_runtime if is_instance_valid(_energy_runtime) else null
 
 
 func get_surface_height(x: float, z: float) -> float:
@@ -658,6 +679,8 @@ func place_structure(
 		_next_structure_ordinal,
 		int(str(structure_id).trim_prefix("%s.structure." % str(definition.island_id))) + 1
 	)
+	if is_instance_valid(_energy_runtime):
+		_energy_runtime.refresh_network_state()
 	runtime_state_changed.emit()
 	return {"ok": true, "structure_id": structure_id, "structure": structure}
 
@@ -669,6 +692,8 @@ func remove_placed_structure(structure_id: StringName) -> Dictionary:
 	var serialized_state: Dictionary = structure.serialize_state()
 	_placed_structures.erase(structure_id)
 	structure.queue_free()
+	if is_instance_valid(_energy_runtime):
+		_energy_runtime.refresh_network_state()
 	runtime_state_changed.emit()
 	return {"ok": true, "state": serialized_state}
 
@@ -686,6 +711,8 @@ func reset_runtime_state() -> void:
 	_next_structure_ordinal = 1
 	if is_instance_valid(_farm_runtime):
 		_farm_runtime.reset_runtime_state(true)
+	if is_instance_valid(_energy_runtime):
+		_energy_runtime.reset_runtime_state()
 
 
 func serialize_runtime_state() -> Dictionary:
@@ -708,6 +735,8 @@ func serialize_runtime_state() -> Dictionary:
 	}
 	if is_instance_valid(_farm_runtime):
 		state.merge(_farm_runtime.serialize_state(), true)
+	if is_instance_valid(_energy_runtime):
+		state["energy"] = _energy_runtime.serialize_state()
 	return state
 
 
@@ -719,7 +748,7 @@ func can_restore_runtime_state(state: Variant) -> bool:
 	var raw_resources: Variant = state.get("resources", null)
 	var raw_pickups: Variant = state.get("pickups", null)
 	if (
-		not _is_integer_number(raw_schema)
+		not RuntimeValueValidator.is_integer(raw_schema)
 		or int(raw_schema) != RUNTIME_STATE_VERSION
 		or typeof(raw_island_id) != TYPE_STRING
 		or StringName(raw_island_id) != definition.island_id
@@ -760,7 +789,7 @@ func can_restore_runtime_state(state: Variant) -> bool:
 			or str(raw_pickup_id).strip_edges().is_empty()
 			or seen_pickups.has(raw_pickup_id)
 			or typeof(raw_item_id) != TYPE_STRING
-			or not _is_integer_number(raw_quantity)
+			or not RuntimeValueValidator.is_integer(raw_quantity)
 			or int(raw_quantity) < 1
 			or not raw_position is Array
 			or raw_position.size() != 3
@@ -770,9 +799,9 @@ func can_restore_runtime_state(state: Variant) -> bool:
 		if item_definition == null or int(raw_quantity) > item_definition.max_stack_size:
 			return false
 		if (
-			not _is_number(raw_position[0])
-			or not _is_number(raw_position[1])
-			or not _is_number(raw_position[2])
+			not RuntimeValueValidator.is_number(raw_position[0])
+			or not RuntimeValueValidator.is_number(raw_position[1])
+			or not RuntimeValueValidator.is_number(raw_position[2])
 		):
 			return false
 		var local_position := Vector3(
@@ -786,12 +815,14 @@ func can_restore_runtime_state(state: Variant) -> bool:
 	var raw_next_structure_ordinal: Variant = state.get("next_structure_ordinal", 1)
 	if (
 		not raw_structures is Array
-		or not _is_integer_number(raw_next_structure_ordinal)
+		or not RuntimeValueValidator.is_integer(raw_next_structure_ordinal)
 		or int(raw_next_structure_ordinal) < 1
 		or int(raw_next_structure_ordinal) > 9000000000000000
 		or not _placement_validator.validate_structure_states(
 			raw_structures, int(raw_next_structure_ordinal)
 		)
+		or not is_instance_valid(_energy_runtime)
+		or not _energy_runtime.can_restore_state(state, raw_structures)
 	):
 		return false
 
@@ -827,7 +858,9 @@ func restore_runtime_state(state: Dictionary) -> bool:
 	_next_structure_ordinal = int(state.get("next_structure_ordinal", 1))
 	for structure_state in state.get("structures", []):
 		_spawn_structure_from_state(structure_state)
-	return is_instance_valid(_farm_runtime) and _farm_runtime.restore_state(state)
+	if not is_instance_valid(_farm_runtime) or not _farm_runtime.restore_state(state):
+		return false
+	return is_instance_valid(_energy_runtime) and _energy_runtime.restore_state(state)
 
 
 func _clear_placed_structures() -> void:
@@ -869,21 +902,6 @@ func _get_world_manager() -> WorldManager:
 			return ancestor as WorldManager
 		ancestor = ancestor.get_parent()
 	return null
-
-
-func _is_number(value: Variant) -> bool:
-	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
-		return false
-	return is_finite(float(value))
-
-
-func _is_integer_number(value: Variant) -> bool:
-	if typeof(value) == TYPE_INT:
-		return true
-	if typeof(value) != TYPE_FLOAT:
-		return false
-	var number: float = float(value)
-	return is_finite(number) and absf(number) <= 9007199254740991.0 and floorf(number) == number
 
 
 func _add_multimesh_batch(

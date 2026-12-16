@@ -68,6 +68,7 @@ def validate_project(root: Path = ROOT) -> list[str]:
         "inventory",
         "pause",
         "manual_save",
+        "energy_panel",
     }
     missing_actions = required_actions.difference(project["input"] if project.has_section("input") else set())
     if missing_actions:
@@ -135,15 +136,36 @@ def validate_project(root: Path = ROOT) -> list[str]:
         "scripts/crafting/recipe_definition.gd",
         "scripts/crafting/recipe_catalog.gd",
         "scripts/crafting/crafting_system.gd",
+        "scripts/energy/energy_contract.gd",
+        "scripts/energy/renewable_environment.gd",
+        "scripts/energy/energy_network_visualizer.gd",
+        "scripts/energy/island_energy_runtime.gd",
+        "scripts/ui/energy_management_panel.gd",
+        "scripts/ui/foundation_hud_layout.gd",
+        "scripts/ui/foundation_hud_status.gd",
+        "scripts/core/runtime_value_validator.gd",
         "data/buildings/timber_platform.tres",
         "data/buildings/reed_screen.tres",
         "data/buildings/woven_canopy.tres",
         "data/buildings/field_workbench.tres",
+        "data/buildings/solar_panel.tres",
+        "data/buildings/wind_turbine.tres",
+        "data/buildings/battery.tres",
+        "data/buildings/wireless_relay.tres",
+        "data/buildings/smart_workbench.tres",
+        "data/items/conductive_coil.tres",
+        "data/recipes/conductive_coil.tres",
         "data/recipes/fiber_cord.tres",
         "data/recipes/timber_plank.tres",
         "data/items/fiber_cord.tres",
         "data/items/timber_plank.tres",
         "tests/godot/test_building_crafting.gd",
+        "tests/godot/test_energy_systems.gd",
+        "tests/godot/test_energy_dispatch.gd",
+        "tests/godot/test_energy_management_panel.gd",
+        "tests/godot/capture_m6_energy_panel.gd",
+        ".github/workflows/m5-validation.yml",
+        "docs/MILESTONE_6_RENEWABLE_ENERGY.md",
         "scenes/world/world_manager.tscn",
         "scenes/islands/island_base.tscn",
         "scenes/islands/home_island.tscn",
@@ -166,6 +188,12 @@ def validate_project(root: Path = ROOT) -> list[str]:
     for relative_path in required_files:
         if not (root / relative_path).is_file():
             errors.append(f"Required milestone file is missing: {relative_path}")
+    workflow_path = root / ".github/workflows/m5-validation.yml"
+    if workflow_path.is_file():
+        workflow_text = workflow_path.read_text(encoding="utf-8")
+        for suite in ("energy_systems", "energy_dispatch", "energy_management_panel"):
+            if suite not in workflow_text:
+                errors.append(f"Official validation workflow is missing the {suite} Godot suite")
     return errors
 
 

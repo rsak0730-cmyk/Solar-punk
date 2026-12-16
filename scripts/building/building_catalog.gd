@@ -12,6 +12,11 @@ func load_default_definitions() -> bool:
 				"res://data/buildings/reed_screen.tres",
 				"res://data/buildings/woven_canopy.tres",
 				"res://data/buildings/field_workbench.tres",
+				"res://data/buildings/solar_panel.tres",
+				"res://data/buildings/wind_turbine.tres",
+				"res://data/buildings/battery.tres",
+				"res://data/buildings/wireless_relay.tres",
+				"res://data/buildings/smart_workbench.tres",
 			]
 		)
 	)

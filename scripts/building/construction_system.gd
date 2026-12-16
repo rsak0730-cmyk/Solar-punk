@@ -284,21 +284,35 @@ func confirm_dismantle() -> Dictionary:
 
 
 func get_nearby_station_id() -> StringName:
+	var structure: PlacedStructure = get_nearby_workstation()
+	return structure.definition.workstation_id if is_instance_valid(structure) else &"hand"
+
+
+func get_nearby_workstation() -> PlacedStructure:
 	if player == null or world_manager == null:
-		return &"hand"
+		return null
 	var island: IslandScene = world_manager.get_active_island()
 	if island == null:
-		return &"hand"
+		return null
 	var nearest_distance: float = NEARBY_WORKSTATION_DISTANCE
-	var nearest_station: StringName = &"hand"
+	var nearest_station: PlacedStructure
 	for structure in island.get_placed_structures():
 		if structure.definition == null or str(structure.definition.workstation_id).is_empty():
 			continue
 		var distance: float = player.global_position.distance_to(structure.global_position)
 		if distance <= nearest_distance:
 			nearest_distance = distance
-			nearest_station = structure.definition.workstation_id
+			nearest_station = structure
 	return nearest_station
+
+
+func is_nearby_station_powered(station_id: StringName) -> bool:
+	var structure: PlacedStructure = get_nearby_workstation()
+	if not is_instance_valid(structure) or structure.definition.workstation_id != station_id:
+		return false
+	if structure.definition.energy_role != EnergyContract.ROLE_CONSUMER:
+		return true
+	return structure.is_energy_powered()
 
 
 func get_target_structure_id() -> StringName:

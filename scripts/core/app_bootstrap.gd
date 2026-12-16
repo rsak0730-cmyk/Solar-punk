@@ -11,6 +11,9 @@ var _construction_system: ConstructionSystem
 var _crafting_system: CraftingSystem
 var _farming_system: FarmingSystem
 var _animal_system: AnimalSystem
+var _energy_runtime: IslandEnergyRuntime
+var _sun: DirectionalLight3D
+var _world_environment: WorldEnvironment
 var _active_craft_station_id: StringName = &"hand"
 
 @onready var _player: PlayerController = $Player
@@ -25,6 +28,9 @@ func _ready() -> void:
 		return
 	_setup_building_and_crafting()
 	_setup_farming_and_animals()
+	_setup_energy_management()
+	_sun = get_node_or_null("Sun") as DirectionalLight3D
+	_world_environment = get_node_or_null("WorldEnvironment") as WorldEnvironment
 	_hud.manual_save_requested.connect(_save_now)
 	if _save_manager.has_signal("save_completed"):
 		_save_manager.connect("save_completed", Callable(self, "_on_save_completed"))
@@ -65,6 +71,7 @@ func _setup_building_and_crafting() -> void:
 	_crafting_system = CraftingSystem.new()
 	_crafting_system.name = "CraftingSystem"
 	add_child(_crafting_system)
+	_crafting_system.set_station_power_check(Callable(self, "_is_station_powered"))
 	_hud.set_available_buildings(_construction_system.get_buildings())
 	_hud.build_requested.connect(_on_build_requested)
 	_player.build_mode_requested.connect(_on_build_requested)
@@ -121,6 +128,88 @@ func _setup_farming_and_animals() -> void:
 	_hud.farm_store_requested.connect(_on_farm_store_requested)
 	_hud.farm_withdraw_requested.connect(_on_farm_withdraw_requested)
 	_hud.animal_invite_requested.connect(_on_animal_invite_requested)
+
+
+func _setup_energy_management() -> void:
+	_hud.energy_panel_toggled.connect(_on_energy_panel_toggled)
+	_hud.energy_visualization_toggled.connect(_on_energy_visualization_toggled)
+	_bind_active_energy_runtime()
+
+
+func _bind_active_energy_runtime() -> void:
+	if is_instance_valid(_energy_runtime):
+		var previous_callback: Callable = Callable(self, "_on_energy_state_changed")
+		if _energy_runtime.energy_state_changed.is_connected(previous_callback):
+			_energy_runtime.energy_state_changed.disconnect(previous_callback)
+	var island: IslandScene = _world_manager.get_active_island()
+	_energy_runtime = island.get_energy_runtime() if island != null else null
+	if not is_instance_valid(_energy_runtime):
+		_hud.update_energy_state({})
+		return
+	var callback: Callable = Callable(self, "_on_energy_state_changed")
+	if not _energy_runtime.energy_state_changed.is_connected(callback):
+		_energy_runtime.energy_state_changed.connect(callback)
+	_hud.update_energy_state(_energy_runtime.get_current_state())
+	_apply_environment_presentation(_energy_runtime.get_current_state())
+
+
+func _on_energy_state_changed(state: Dictionary) -> void:
+	_hud.update_energy_state(state)
+	_apply_environment_presentation(state)
+
+
+func _on_energy_panel_toggled(opened: bool) -> void:
+	if not opened:
+		if is_instance_valid(_energy_runtime):
+			_energy_runtime.set_visualization_enabled(false)
+		return
+	if is_instance_valid(_construction_system):
+		_construction_system.cancel_build_mode()
+	if is_instance_valid(_crafting_system):
+		_crafting_system.cancel_pending_craft()
+	if is_instance_valid(_hud):
+		_hud.show_farm_panel(false)
+	_hud.hide_crafting_panel()
+
+
+func _on_energy_visualization_toggled(enabled: bool) -> void:
+	if is_instance_valid(_energy_runtime):
+		_energy_runtime.set_visualization_enabled(enabled)
+
+
+func _is_station_powered(station_id: StringName) -> bool:
+	return (
+		is_instance_valid(_construction_system)
+		and _construction_system.is_nearby_station_powered(station_id)
+	)
+
+
+func _apply_environment_presentation(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var daylight: float = clampf(float(state.get("sunlight_factor", 0.0)), 0.0, 1.0)
+	if is_instance_valid(_sun):
+		var hour: float = float(state.get("time_of_day_hours", 12.0))
+		var day_progress: float = clampf((hour - 6.0) / 12.0, 0.0, 1.0)
+		_sun.rotation_degrees = Vector3(lerpf(0.0, -180.0, day_progress), -31.0, 0.0)
+		_sun.light_energy = 0.04 + daylight * 1.05
+		_sun.visible = daylight > 0.01
+	if is_instance_valid(_world_environment) and _world_environment.environment != null:
+		var weather_id: StringName = StringName(str(state.get("weather_id", "clear")))
+		var weather_light: float = 1.0
+		var fog_scale: float = 1.0
+		match weather_id:
+			EnergyContract.WEATHER_CLOUDY:
+				weather_light = 0.82
+				fog_scale = 1.10
+			EnergyContract.WEATHER_RAIN:
+				weather_light = 0.68
+				fog_scale = 1.25
+			EnergyContract.WEATHER_STORM:
+				weather_light = 0.52
+				fog_scale = 1.45
+		_world_environment.environment.ambient_light_energy = 0.18 + daylight * 0.60 * weather_light
+		_world_environment.environment.fog_density = 0.0011 * fog_scale
 
 
 func _on_farm_panel_toggled(opened: bool) -> void:
@@ -217,6 +306,10 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("farm_panel") and not (event is InputEventKey and event.echo):
 		_hud.toggle_farm_panel()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("energy_panel") and not (event is InputEventKey and event.echo):
+		_hud.toggle_energy_panel()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("manual_save") and not (event is InputEventKey and event.echo):
@@ -405,6 +498,7 @@ func _on_active_island_changed(island_id: StringName) -> void:
 	var island: IslandScene = _world_manager.get_active_island()
 	if island != null:
 		_hud.set_world_name(island.definition.display_name, island_id)
+	_bind_active_energy_runtime()
 
 
 func _is_number(value: Variant) -> bool:

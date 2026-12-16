@@ -1,4 +1,4 @@
-name: M5 Godot and Android validation
+name: M6 renewable-energy and Android validation
 
 on:
   push:
@@ -15,12 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: m5-validation-${{ github.ref }}
+  group: solarworld-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   validate-and-export:
-    name: Official Godot 4.8 and Android debug APK
+    name: Official Godot 4.8 M6 and Android debug APK
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -106,7 +106,7 @@ jobs:
         run: >-
           "$GODOT_BIN" --headless --path . --quit-after 120
 
-      - name: Run all seven Godot test suites
+      - name: Run all ten Godot test suites
         run: |
           set -euo pipefail
           for suite in \
@@ -116,7 +116,10 @@ jobs:
             inventory_system \
             player_gameplay \
             save_manager \
-            world_foundation; do
+            world_foundation \
+            energy_systems \
+            energy_dispatch \
+            energy_management_panel; do
             echo "::group::Godot suite: ${suite}"
             "$GODOT_BIN" --headless --path . -s "res://tests/godot/test_${suite}.gd"
             echo "::endgroup::"
@@ -200,13 +203,52 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Capture M6 energy-management screenshot
+        id: energy_screenshot
+        if: steps.screenshot.outputs.captured == 'true'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          echo "captured=false" >> "$GITHUB_OUTPUT"
+          output_dir="$RUNNER_TEMP/solarworld-energy-shot"
+          mkdir -p "$output_dir"
+          set +e
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x900x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 GODOT_SILENCE_ROOT_WARNING=1 \
+              SOLARWORLD_VISUAL_OUTPUT_DIR="$output_dir" \
+              "$GODOT_BIN" --path "$GITHUB_WORKSPACE" \
+                -s res://tests/godot/capture_m6_energy_panel.gd \
+                2>&1 | tee "$RUNNER_TEMP/godot-m6-energy-capture.log"
+          capture_status=$?
+          set -e
+          if [[ "$capture_status" -eq 0 && -s "$output_dir/m6-energy-panel.png" ]]; then
+            echo "captured=true" >> "$GITHUB_OUTPUT"
+            echo 'Captured the live renewable-energy management panel.'
+          else
+            diagnostic="$(tail -n 20 "$RUNNER_TEMP/godot-m6-energy-capture.log" | tr '\r\n' ' ')"
+            diagnostic="${diagnostic//%/%25}"
+            diagnostic="${diagnostic//:/%3A}"
+            diagnostic="${diagnostic//,/%2C}"
+            printf '::warning title=M6 energy screenshot capture skipped::%s\n' "$diagnostic"
+          fi
+
+      - name: Upload M6 energy screenshot if captured
+        if: steps.energy_screenshot.outputs.captured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-m6-energy-screenshot-${{ github.sha }}
+          path: ${{ runner.temp }}/solarworld-energy-shot/m6-energy-panel.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish screenshot PNGs for direct visual review
         if: >-
           github.event_name == 'workflow_dispatch' &&
           inputs.publish_screenshot == true &&
           github.ref == 'refs/heads/arena/426bb461-solar-punk' &&
           steps.screenshot.outputs.captured == 'true' &&
-          steps.interaction_screenshots.outputs.captured == 'true'
+          steps.interaction_screenshots.outputs.captured == 'true' &&
+          steps.energy_screenshot.outputs.captured == 'true'
         run: |
           set -euo pipefail
           screenshot_dir='docs/qa/screenshots'
@@ -214,6 +256,7 @@ jobs:
           cp "$RUNNER_TEMP/solarworld-main-scene.png" "$screenshot_dir/m5-main-scene.png"
           cp "$RUNNER_TEMP/solarworld-interaction-shots/m5-farming-panel.png" "$screenshot_dir/m5-farming-panel.png"
           cp "$RUNNER_TEMP/solarworld-interaction-shots/m5-animal-interaction.png" "$screenshot_dir/m5-animal-interaction.png"
+          cp "$RUNNER_TEMP/solarworld-energy-shot/m6-energy-panel.png" "$screenshot_dir/m6-energy-panel.png"
           git add "$screenshot_dir"/*.png
           if git diff --cached --quiet; then
             echo 'The tracked visual-review screenshots already match these captures.'
@@ -221,7 +264,7 @@ jobs:
           fi
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m 'docs(qa): publish M5 gameplay screenshots'
+            commit -m 'docs(qa): publish M5 and M6 gameplay screenshots'
           git push origin "HEAD:${GITHUB_REF}"
 
       - name: Export debug APK with official Godot 4.8-stable

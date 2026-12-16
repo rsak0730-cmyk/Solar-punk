@@ -9,6 +9,7 @@ const VALID_ID_CHARACTERS: String = (
 @export var display_name: String = ""
 @export var description: String = ""
 @export var workstation_id: StringName = &"hand"
+@export var requires_power: bool = false
 @export var ingredients: Array[Dictionary] = []
 @export var output_item_id: StringName = &""
 @export_range(1, 999, 1) var output_quantity: int = 1
@@ -19,6 +20,7 @@ func is_valid() -> bool:
 		_is_domain_id(recipe_id, "solarworld.recipe.")
 		and not display_name.strip_edges().is_empty()
 		and (workstation_id == &"hand" or _is_domain_id(workstation_id, "solarworld.station."))
+		and (not requires_power or workstation_id != &"hand")
 		and _ingredients_are_valid()
 		and _is_supported_recipe_item(output_item_id)
 		and output_quantity >= 1

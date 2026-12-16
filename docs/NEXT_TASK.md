@@ -1,20 +1,16 @@
-# Next Task: Complete Remaining M5 Validation Gates
+# Next Task: Validate M6 Renewable Energy
 
-**Current bounded state:** M5 remains **unaccepted**. On 2026-12-14, fresh static checks, headless project import, a 120-frame main-scene smoke, and all seven Godot GDScript suites passed using a source-built custom editor from the verified upstream Godot `4.8-stable` commit `6b1d9928daae3867beddb1110a99468b4b09cf34`. This is not the official release binary and does not establish visual, Android, or device acceptance. M5 includes the bounded original prototype only: two crops, one Mossback Forager, manual watering/cistern storage, a Farm Basket, one Forager Meal recipe, and persistence. Do not start M6.
+**Current bounded state:** M6 implementation is in progress on `arena/426bb461-solar-punk`, based on `0c14e8777b8b470557aa50ef6add98656f507c67`. Renewable structures, a deterministic environment, island-local power dispatch, battery storage, Smart Workbench gating, persistence, HUD and visual-link toggle are wired into the project. M6 is **not accepted**; its Godot tests, screenshot and APK path have not run on this branch. Do not start M7.
 
-## Fresh validation evidence
+The M5 baseline's separate exact-head official workflow run [49722818418](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49722818418) passed seven Godot suites, screenshot capture, Android debug APK export and APK verification; its three 1280×720 M5 screenshots were reviewed. This is historical M5 evidence only. See [`MILESTONE_5.md`](MILESTONE_5.md) and [`MILESTONE_6_RENEWABLE_ENERGY.md`](MILESTONE_6_RENEWABLE_ENERGY.md).
 
-- `python3 tools/validate_project.py`: **PASS**.
-- `python3 -m unittest discover -s tests/python -v`: **PASS — 25 tests**.
-- `gdformat --check scripts tests/godot`: **PASS — 51 files unchanged**; `gdlint scripts tests/godot`: **PASS**.
-- Custom-source headless Godot `4.8.stable.custom_build.6b1d9928d`: project import **PASS** (only expected fontconfig-disabled diagnostics); main-scene smoke, `--quit-after 120`: **PASS**; all seven GDScript suites **PASS**.
-- The player/world and farming suites include automated mobile-input routing and responsive-panel assertions. They are not rendered visual review or physical-touch/device QA.
+## Finish in this order
 
-## Remaining external blockers
+1. **Completed on the current worktree:** project validation, all 26 Python tests, `gdformat --check` across 64 GDScript files, `gdlint`, `git diff --check`, a trailing-whitespace scan across 143 text files, and 86 relative Markdown links. Rerun after any later source or documentation edits.
+2. Run the pinned `.github/workflows/m5-validation.yml` on the exact M6 branch head. Require official Godot 4.8 import, main-scene smoke, all ten Godot suites (`building_crafting`, `farming_animals`, `graphics_quality_manager`, `inventory_system`, `player_gameplay`, `save_manager`, `world_foundation`, `energy_systems`, `energy_dispatch`, `energy_management_panel`), and Android debug APK verification to pass.
+3. Inspect the generated rendered screenshots, especially `m6-energy-panel.png`, before making any visual/usability claim. Treat screenshot capture failure as a diagnostic to investigate; it does not erase the headless results or substitute for them.
+4. Record exact current-head run/artifact evidence and remaining source/device gaps in `CURRENT_PROJECT_STATE.md`, `MILESTONE_6_RENEWABLE_ENERGY.md`, the roadmap and tracker. Fix validated M6 defects only; leave hydropower, cabled logic, enabled chest/range behaviors, physical-device gates and unresolved reference catalogues explicit.
 
-- Official editor, export templates, and `SHA512-SUMS.txt` remain unobtained. GitHub API metadata provides advertised sizes/digests only; approved GitHub release URLs redirect to `objects.githubusercontent.com`, outside the outbound allowlist. Dropbox filename searches found no matching artifacts. No official archive checksum or SHA-512 manifest entry was independently verified; no official binary was executed.
-- Rendered visual QA is blocked by the absence of a display server/Xvfb. Android export and physical mobile/touch QA are blocked by absent official templates, Android SDK/JDK/NDK, `adb`, emulator, and physical device. No APK/AAB was produced.
+## Stop boundary
 
-Continue automatically within M5: pursue only approved verifiable routes, fix any defects discovered, rerun affected checks, and keep this record accurate. Commit and push only verified M5 changes to `arena/426bb461-solar-punk` without force-pushing. Do not claim M5 acceptance while the official/visual/device gates remain open. **Do not start M6.**
-
-See [`MILESTONE_5.md`](MILESTONE_5.md), [`CURRENT_PROJECT_STATE.md`](CURRENT_PROJECT_STATE.md), [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md), [`FEATURE_PARITY_TRACKER.md`](FEATURE_PARITY_TRACKER.md), [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md), [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md), and [`REPOSITORY_BASELINE.md`](REPOSITORY_BASELINE.md).
+M6 acceptance requires the official runtime/suite/screenshot/APK gates on the current commit and review of the energy screenshot. Physical Android, renderer/device performance, release AAB/signing and complete source parity are separate open gates. Stop after M6; **do not begin M7 or unrelated systems**.

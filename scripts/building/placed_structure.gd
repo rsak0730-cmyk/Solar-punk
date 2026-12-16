@@ -9,6 +9,14 @@ extends Interactable
 var is_preview: bool = false
 var _preview_valid: bool = true
 var _collision_body: StaticBody3D
+var _rotor_visual: Node3D
+var _wind_speed_mps: float = 0.0
+var _energy_powered: bool = false
+var _energy_status: String = "Standby"
+var _energy_output_kw: float = 0.0
+var _battery_charge_fraction: float = 0.0
+var _energy_indicator: MeshInstance3D
+var _battery_charge_bars: Array[MeshInstance3D] = []
 
 
 func configure(
@@ -46,6 +54,13 @@ func _ready() -> void:
 		_build_collision()
 
 
+func _process(delta: float) -> void:
+	if not is_instance_valid(_rotor_visual) or delta <= 0.0:
+		return
+	var rotation_rate: float = clampf(_wind_speed_mps * 0.13, 0.0, 2.4)
+	_rotor_visual.rotate(Vector3.FORWARD, rotation_rate * delta)
+
+
 func is_interaction_available(_actor: Node) -> bool:
 	return not is_preview and definition != null and not str(definition.workstation_id).is_empty()
 
@@ -53,12 +68,35 @@ func is_interaction_available(_actor: Node) -> bool:
 func get_interaction_prompt(_actor: Node) -> String:
 	if not is_interaction_available(null):
 		return ""
+	if definition.energy_role == EnergyContract.ROLE_CONSUMER and not _energy_powered:
+		return "%s · Needs power" % definition.display_name
 	return "Use %s" % definition.display_name
+
+
+func is_energy_powered() -> bool:
+	return _energy_powered
+
+
+func get_energy_status() -> String:
+	return _energy_status
+
+
+func set_energy_state(state: Dictionary) -> void:
+	_energy_powered = bool(state.get("powered", false))
+	_energy_status = str(state.get("status", "Standby"))
+	_energy_output_kw = maxf(0.0, float(state.get("output_kw", 0.0)))
+	_wind_speed_mps = maxf(0.0, float(state.get("wind_speed_mps", 0.0)))
+	_battery_charge_fraction = clampf(float(state.get("charge_fraction", 0.0)), 0.0, 1.0)
+	_update_energy_visuals()
 
 
 func perform_interaction(_actor: Node) -> Dictionary:
 	if not is_interaction_available(_actor):
 		return {"ok": false, "error": "This structure has no usable workstation."}
+	if definition.energy_role == EnergyContract.ROLE_CONSUMER and not _energy_powered:
+		return {
+			"ok": false, "error": "This machine cannot operate without sufficient network power."
+		}
 	return {
 		"ok": true,
 		"station_id": definition.workstation_id,
@@ -95,6 +133,16 @@ func _build_visuals() -> void:
 			_build_canopy()
 		&"workbench":
 			_build_workbench()
+		&"solar_panel":
+			_build_solar_panel()
+		&"wind_turbine":
+			_build_wind_turbine()
+		&"battery":
+			_build_battery()
+		&"wireless_relay":
+			_build_wireless_relay()
+		&"smart_workbench":
+			_build_smart_workbench()
 	_refresh_preview_materials()
 
 
@@ -204,6 +252,190 @@ func _build_canopy() -> void:
 	_add_collision_box(Vector3(width - 0.10, 0.14, depth - 0.10), Vector3(0.0, height - 0.08, 0.0))
 
 
+func _build_solar_panel() -> void:
+	var width: float = definition.footprint.x
+	var depth: float = definition.footprint.y
+	for x_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			_add_box(
+				"SolarArrayLeg%s%s" % [str(x_sign), str(z_sign)],
+				Vector3(0.11, 0.76, 0.11),
+				Vector3(x_sign * (width * 0.38), 0.39, z_sign * (depth * 0.36)),
+				Color(0.55, 0.61, 0.60, 1.0)
+			)
+	var array_root := Node3D.new()
+	array_root.name = "TiltedSolarArray"
+	array_root.position = Vector3(0.0, 0.80, 0.0)
+	array_root.rotation.x = -0.22
+	add_child(array_root)
+	_add_box(
+		"SolarArrayFrame",
+		Vector3(width - 0.28, 0.10, depth - 0.28),
+		Vector3.ZERO,
+		Color(0.63, 0.69, 0.67, 1.0),
+		array_root
+	)
+	var cell_columns: int = 3
+	var cell_rows: int = 2
+	var cell_width: float = (width - 0.46) / float(cell_columns)
+	var cell_depth: float = (depth - 0.46) / float(cell_rows)
+	for column in range(cell_columns):
+		for row in range(cell_rows):
+			var cell_x: float = -width * 0.5 + 0.23 + cell_width * (float(column) + 0.5)
+			var cell_z: float = -depth * 0.5 + 0.23 + cell_depth * (float(row) + 0.5)
+			_add_box(
+				"PhotovoltaicCell%02d%02d" % [column, row],
+				Vector3(cell_width - 0.035, 0.045, cell_depth - 0.035),
+				Vector3(cell_x, 0.075, cell_z),
+				(
+					Color(0.10, 0.31, 0.47, 1.0)
+					if (column + row) % 2 == 0
+					else Color(0.13, 0.40, 0.56, 1.0)
+				),
+				array_root
+			)
+	_energy_indicator = _add_energy_indicator(Vector3(width * 0.40, 0.72, -depth * 0.34), self)
+	_add_collision_box(Vector3(width - 0.12, 0.20, depth - 0.12), Vector3(0.0, 0.89, 0.0))
+	for x_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			_add_collision_box(
+				Vector3(0.11, 0.76, 0.11),
+				Vector3(x_sign * (width * 0.38), 0.39, z_sign * (depth * 0.36))
+			)
+
+
+func _build_wind_turbine() -> void:
+	var mast_height: float = definition.collision_height - 0.55
+	_add_cylinder(
+		"WindTurbineMast",
+		mast_height,
+		0.13,
+		Vector3(0.0, mast_height * 0.5, 0.0),
+		Color(0.63, 0.68, 0.64, 1.0)
+	)
+	_rotor_visual = Node3D.new()
+	_rotor_visual.name = "WindRotor"
+	_rotor_visual.position = Vector3(0.0, mast_height, 0.0)
+	add_child(_rotor_visual)
+	_add_sphere("RotorHub", 0.22, Vector3.ZERO, Color(0.92, 0.77, 0.40, 1.0), _rotor_visual)
+	for blade_index in range(3):
+		var blade := _add_box(
+			"RotorBlade%02d" % blade_index,
+			Vector3(0.17, 1.28, 0.10),
+			Vector3(0.0, 0.76, 0.0),
+			Color(0.84, 0.90, 0.84, 1.0),
+			_rotor_visual
+		)
+		blade.rotation.z = TAU * float(blade_index) / 3.0
+	_energy_indicator = _add_energy_indicator(Vector3(0.0, mast_height + 0.04, 0.19), _rotor_visual)
+	_add_collision_box(Vector3(0.34, mast_height, 0.34), Vector3(0.0, mast_height * 0.5, 0.0))
+
+
+func _build_battery() -> void:
+	var width: float = definition.footprint.x
+	var depth: float = definition.footprint.y
+	_add_box(
+		"BatteryBase",
+		Vector3(width - 0.12, 0.16, depth - 0.12),
+		Vector3(0.0, 0.08, 0.0),
+		Color(0.34, 0.39, 0.38, 1.0)
+	)
+	_add_box(
+		"BatteryHousing",
+		Vector3(width * 0.72, 1.20, depth * 0.72),
+		Vector3(0.0, 0.76, 0.0),
+		Color(0.19, 0.27, 0.31, 1.0)
+	)
+	_add_box(
+		"BatteryFace",
+		Vector3(width * 0.48, 0.84, 0.07),
+		Vector3(0.0, 0.78, depth * 0.38),
+		Color(0.11, 0.17, 0.21, 1.0)
+	)
+	_battery_charge_bars.clear()
+	for bar_index in range(4):
+		_battery_charge_bars.append(
+			_add_box(
+				"BatteryCharge%02d" % bar_index,
+				Vector3(width * 0.36, 0.11, 0.09),
+				Vector3(0.0, 0.47 + float(bar_index) * 0.20, depth * 0.43),
+				Color(0.16, 0.76, 0.46, 1.0)
+			)
+		)
+	_energy_indicator = _add_energy_indicator(Vector3(width * 0.28, 1.42, -depth * 0.23), self)
+	_add_collision_box(Vector3(width * 0.75, 1.25, depth * 0.75), Vector3(0.0, 0.72, 0.0))
+
+
+func _build_wireless_relay() -> void:
+	var pole_height: float = definition.collision_height
+	_add_cylinder(
+		"RelayMast",
+		pole_height,
+		0.09,
+		Vector3(0.0, pole_height * 0.5, 0.0),
+		Color(0.43, 0.36, 0.26, 1.0)
+	)
+	for ring_index in range(2):
+		var ring_instance := MeshInstance3D.new()
+		ring_instance.name = "RelaySignalRing%02d" % ring_index
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 0.34 + float(ring_index) * 0.20
+		ring_mesh.outer_radius = ring_mesh.inner_radius + 0.07
+		ring_mesh.radial_segments = 6
+		ring_mesh.rings = 12
+		ring_instance.mesh = ring_mesh
+		ring_instance.position = Vector3(0.0, pole_height - 0.45 + float(ring_index) * 0.22, 0.0)
+		ring_instance.material_override = _make_material(Color(0.20, 0.72, 0.78, 1.0))
+		add_child(ring_instance)
+	_energy_indicator = _add_energy_indicator(Vector3(0.0, pole_height - 0.06, 0.0), self)
+	_add_collision_box(Vector3(0.22, pole_height, 0.22), Vector3(0.0, pole_height * 0.5, 0.0))
+
+
+func _build_smart_workbench() -> void:
+	_build_workbench()
+	var top_y: float = 1.12
+	_energy_indicator = _add_energy_indicator(Vector3(0.0, top_y, -0.42), self)
+	_add_box(
+		"WorkbenchPowerCell",
+		Vector3(0.28, 0.18, 0.24),
+		Vector3(-0.48, top_y + 0.06, 0.0),
+		Color(0.13, 0.54, 0.56, 1.0)
+	)
+
+
+func _add_energy_indicator(position: Vector3, parent: Node3D) -> MeshInstance3D:
+	return _add_sphere(
+		"EnergyStatusIndicator", 0.11, position, Color(0.91, 0.36, 0.22, 1.0), parent
+	)
+
+
+func _update_energy_visuals() -> void:
+	if is_instance_valid(_energy_indicator):
+		var indicator_color: Color = (
+			Color(0.18, 0.90, 0.52, 1.0)
+			if _energy_powered or _energy_output_kw > 0.001
+			else Color(0.94, 0.47, 0.23, 1.0)
+		)
+		var indicator_material: StandardMaterial3D = _make_material(indicator_color)
+		indicator_material.emission_enabled = true
+		indicator_material.emission = indicator_color
+		indicator_material.emission_energy_multiplier = 1.4
+		_energy_indicator.material_override = indicator_material
+	for index in range(_battery_charge_bars.size()):
+		var charged: bool = (
+			float(index + 1) / float(_battery_charge_bars.size()) <= _battery_charge_fraction
+		)
+		var bar_color: Color = (
+			Color(0.16, 0.82, 0.48, 1.0) if charged else Color(0.20, 0.28, 0.30, 1.0)
+		)
+		var bar_material: StandardMaterial3D = _make_material(bar_color)
+		if charged:
+			bar_material.emission_enabled = true
+			bar_material.emission = bar_color
+			bar_material.emission_energy_multiplier = 0.8
+		(_battery_charge_bars[index] as MeshInstance3D).material_override = bar_material
+
+
 func _build_workbench() -> void:
 	var width: float = minf(1.48, definition.footprint.x - 0.2)
 	var depth: float = minf(0.88, definition.footprint.y - 0.2)
@@ -239,7 +471,9 @@ func _build_workbench() -> void:
 			)
 
 
-func _add_box(node_name: String, box_size: Vector3, box_position: Vector3, color: Color) -> void:
+func _add_box(
+	node_name: String, box_size: Vector3, box_position: Vector3, color: Color, parent: Node3D = null
+) -> MeshInstance3D:
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = node_name
 	var box_mesh := BoxMesh.new()
@@ -247,7 +481,48 @@ func _add_box(node_name: String, box_size: Vector3, box_position: Vector3, color
 	mesh_instance.mesh = box_mesh
 	mesh_instance.position = box_position
 	mesh_instance.material_override = _make_material(color)
+	var target_parent: Node3D = parent if is_instance_valid(parent) else self
+	target_parent.add_child(mesh_instance)
+	return mesh_instance
+
+
+func _add_cylinder(
+	node_name: String,
+	cylinder_height: float,
+	radius: float,
+	cylinder_position: Vector3,
+	color: Color
+) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var cylinder_mesh := CylinderMesh.new()
+	cylinder_mesh.top_radius = radius * 0.86
+	cylinder_mesh.bottom_radius = radius
+	cylinder_mesh.height = cylinder_height
+	cylinder_mesh.radial_segments = 8
+	mesh_instance.mesh = cylinder_mesh
+	mesh_instance.position = cylinder_position
+	mesh_instance.material_override = _make_material(color)
 	add_child(mesh_instance)
+	return mesh_instance
+
+
+func _add_sphere(
+	node_name: String, radius: float, sphere_position: Vector3, color: Color, parent: Node3D = null
+) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var sphere_mesh := SphereMesh.new()
+	sphere_mesh.radius = radius
+	sphere_mesh.height = radius * 2.0
+	sphere_mesh.radial_segments = 8
+	sphere_mesh.rings = 4
+	mesh_instance.mesh = sphere_mesh
+	mesh_instance.position = sphere_position
+	mesh_instance.material_override = _make_material(color)
+	var target_parent: Node3D = parent if is_instance_valid(parent) else self
+	target_parent.add_child(mesh_instance)
+	return mesh_instance
 
 
 func _build_collision() -> void:

@@ -30,6 +30,34 @@ class ProjectContractTests(unittest.TestCase):
             with self.subTest(path=relative_path):
                 self.assertTrue((ROOT / relative_path).is_file())
 
+    def test_m6_energy_systems_are_required(self) -> None:
+        required = (
+            "scripts/energy/energy_contract.gd",
+            "scripts/energy/renewable_environment.gd",
+            "scripts/energy/energy_network_visualizer.gd",
+            "scripts/energy/island_energy_runtime.gd",
+            "data/buildings/solar_panel.tres",
+            "data/buildings/wind_turbine.tres",
+            "data/buildings/battery.tres",
+            "data/buildings/wireless_relay.tres",
+            "data/buildings/smart_workbench.tres",
+            "data/recipes/conductive_coil.tres",
+            "tests/godot/test_energy_systems.gd",
+            "tests/godot/test_energy_dispatch.gd",
+            "tests/godot/test_energy_management_panel.gd",
+            "tests/godot/capture_m6_energy_panel.gd",
+            ".github/workflows/m5-validation.yml",
+            "docs/MILESTONE_6_RENEWABLE_ENERGY.md",
+        )
+        for relative_path in required:
+            with self.subTest(path=relative_path):
+                self.assertTrue((ROOT / relative_path).is_file())
+        project = (ROOT / "project.godot").read_text(encoding="utf-8")
+        self.assertIn("energy_panel=", project)
+        runtime = (ROOT / "scripts/world/island_scene.gd").read_text(encoding="utf-8")
+        self.assertIn("IslandEnergyRuntime", runtime)
+        self.assertIn('state["energy"]', runtime)
+
     def test_mobile_renderer_variant_is_isolated_setting(self) -> None:
         original = (ROOT / "project.godot").read_text(encoding="utf-8")
         compatibility = export_android.replace_renderer_setting(original, "compatibility")

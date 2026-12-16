@@ -8,11 +8,16 @@ var catalog: RecipeCatalog = RecipeCatalog.new()
 var _pending_recipe_id: StringName = &""
 var _pending_inventory: InventorySystem
 var _pending_station_id: StringName = &"hand"
+var _station_power_check: Callable = Callable()
 
 
 func _ready() -> void:
 	if not catalog.load_default_recipes():
 		push_error("CraftingSystem could not load its validated recipe catalogue.")
+
+
+func set_station_power_check(check: Callable) -> void:
+	_station_power_check = check
 
 
 func get_available_recipes(station_id: StringName = &"hand") -> Array[RecipeDefinition]:
@@ -35,6 +40,8 @@ func begin_craft(
 		return _failure("A valid player inventory is required.")
 	if not _station_matches(recipe, station_id):
 		return _failure("This recipe requires its matching nearby workstation.")
+	if recipe.requires_power and not _station_has_power(recipe, station_id):
+		return _failure("The Smart Workbench needs sufficient renewable power to run this recipe.")
 	var plan: Dictionary = inventory.transact(
 		recipe.ingredients,
 		[{"item_id": recipe.output_item_id, "quantity": recipe.output_quantity}],
@@ -61,6 +68,8 @@ func confirm_pending_craft(station_id: StringName = &"hand") -> Dictionary:
 	var recipe: RecipeDefinition = catalog.get_recipe(_pending_recipe_id)
 	if recipe == null or not _station_matches(recipe, station_id):
 		return _failure("The required workstation is no longer available.")
+	if recipe.requires_power and not _station_has_power(recipe, station_id):
+		return _failure("Power was lost; the machine did not consume ingredients.")
 	var outcome: Dictionary = _pending_inventory.transact(
 		recipe.ingredients, [{"item_id": recipe.output_item_id, "quantity": recipe.output_quantity}]
 	)
@@ -93,6 +102,13 @@ func get_pending_recipe() -> RecipeDefinition:
 
 func _station_matches(recipe: RecipeDefinition, station_id: StringName) -> bool:
 	return recipe.workstation_id == &"hand" or recipe.workstation_id == station_id
+
+
+func _station_has_power(recipe: RecipeDefinition, station_id: StringName) -> bool:
+	return (
+		not recipe.requires_power
+		or (_station_power_check.is_valid() and bool(_station_power_check.call(station_id)))
+	)
 
 
 func _clear_pending() -> void:

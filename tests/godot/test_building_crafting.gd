@@ -23,6 +23,10 @@ const SCREEN_BUILDING_ID: StringName = &"solarworld.building.reed_screen"
 const HAND_CORD_RECIPE_ID: StringName = &"solarworld.recipe.fiber_cord"
 const WORKBENCH_PLANK_RECIPE_ID: StringName = &"solarworld.recipe.timber_plank"
 const WORKBENCH_STATION_ID: StringName = &"solarworld.station.field_workbench"
+const SMART_WORKBENCH_STATION_ID: StringName = &"solarworld.station.smart_workbench"
+const SMART_WORKBENCH_RECIPE_ID: StringName = &"solarworld.recipe.conductive_coil"
+const CONDUCTIVE_COIL_ID: StringName = &"solarworld.material.conductive_coil"
+var _smart_workbench_power_available: bool = false
 var _all_item_paths: PackedStringArray = PackedStringArray(
 	[
 		"res://data/items/plant_fiber.tres",
@@ -30,6 +34,7 @@ var _all_item_paths: PackedStringArray = PackedStringArray(
 		"res://data/items/stone.tres",
 		"res://data/items/fiber_cord.tres",
 		"res://data/items/timber_plank.tres",
+		"res://data/items/conductive_coil.tres",
 	]
 )
 
@@ -73,6 +78,7 @@ func _run_tests() -> void:
 	_crafting = CRAFTING_SYSTEM_SCRIPT.new() as CraftingSystem
 	_crafting.name = "CraftingSystemTest"
 	_game.add_child(_crafting)
+	_crafting.set_station_power_check(Callable(self, "_is_smart_workbench_powered"))
 	_construction = CONSTRUCTION_SYSTEM_SCRIPT.new() as ConstructionSystem
 	_construction.name = "ConstructionSystemTest"
 	_game.add_child(_construction)
@@ -81,6 +87,7 @@ func _run_tests() -> void:
 	_connect_test_ui()
 	await process_frame
 	_test_inventory_transactions_and_crafting()
+	_test_powered_recipe_gating()
 	await _test_invalid_placement()
 	await _test_valid_construction_and_workstation()
 	await _test_structure_persistence_and_legacy_fixtures()
@@ -119,7 +126,24 @@ func _test_definition_validation() -> void:
 		catalog.load_default_definitions(), "original modular-piece definitions validate and load"
 	)
 	_check(
-		catalog.size() == 4, "the practical construction catalogue contains four reusable pieces"
+		catalog.size() == 9,
+		"the construction catalogue includes four modular pieces and five renewable-energy structures"
+	)
+	var solar_definition: BuildingDefinition = catalog.get_definition(
+		EnergyContract.SOLAR_PANEL_BUILDING_ID
+	)
+	var malformed_solar: BuildingDefinition
+	if solar_definition != null:
+		malformed_solar = solar_definition.duplicate(true) as BuildingDefinition
+		malformed_solar.rated_output_kw = 0.0
+	_check(
+		(
+			solar_definition != null
+			and solar_definition.is_valid()
+			and is_instance_valid(malformed_solar)
+			and not malformed_solar.is_valid()
+		),
+		"renewable building definitions validate real generator ratings and reject inert panels"
 	)
 	var workbench: BuildingDefinition = (
 		load("res://data/buildings/field_workbench.tres") as BuildingDefinition
@@ -164,6 +188,16 @@ func _test_definition_validation() -> void:
 	_check(
 		not recipe_catalog.register_recipe(recipe_duplicate),
 		"recipe catalog rejects duplicate stable recipe IDs"
+	)
+	var powered_recipe: RecipeDefinition = recipe_catalog.get_recipe(SMART_WORKBENCH_RECIPE_ID)
+	_check(
+		(
+			powered_recipe != null
+			and powered_recipe.is_valid()
+			and powered_recipe.requires_power
+			and powered_recipe.workstation_id == SMART_WORKBENCH_STATION_ID
+		),
+		"Conductive Coil recipe is registered as a genuinely powered Smart Workbench recipe"
 	)
 	var malformed_recipe: RecipeDefinition = cord_recipe.duplicate(true) as RecipeDefinition
 	malformed_recipe.recipe_id = &"solarworld.recipe.malformed"
@@ -280,8 +314,9 @@ func _test_inventory_transactions_and_crafting() -> void:
 		(
 			_crafting.get_available_recipes(&"hand").size() == 2
 			and _crafting.get_available_recipes(WORKBENCH_STATION_ID).size() == 3
+			and _crafting.get_available_recipes(SMART_WORKBENCH_STATION_ID).size() == 3
 		),
-		"recipe list is filtered by hand and nearby workstation capability"
+		"recipe list is filtered by hand and matching workbench capabilities"
 	)
 	_check(
 		_hud._craft_panel != null and not _hud._craft_panel.visible,
@@ -293,6 +328,59 @@ func _test_inventory_transactions_and_crafting() -> void:
 		"touch-friendly crafting UI lists the actual hand recipes"
 	)
 	_hud.hide_crafting_panel()
+
+
+func _is_smart_workbench_powered(station_id: StringName) -> bool:
+	return station_id == SMART_WORKBENCH_STATION_ID and _smart_workbench_power_available
+
+
+func _test_powered_recipe_gating() -> void:
+	var inventory: InventorySystem = _new_inventory(&"player.m6.smart-workbench", 6)
+	inventory.add_item(CORD_ID, 2)
+	inventory.add_item(STONE_ID, 1)
+	var before_unpowered: Dictionary = inventory.serialize_state()
+	var unpowered_start: Dictionary = _crafting.begin_craft(
+		SMART_WORKBENCH_RECIPE_ID, inventory, SMART_WORKBENCH_STATION_ID
+	)
+	_check(
+		(
+			not bool(unpowered_start.get("ok", false))
+			and inventory.serialize_state() == before_unpowered
+		),
+		"an unpowered Smart Workbench rejects its recipe without reserving ingredients"
+	)
+	_smart_workbench_power_available = true
+	var selected: Dictionary = _crafting.begin_craft(
+		SMART_WORKBENCH_RECIPE_ID, inventory, SMART_WORKBENCH_STATION_ID
+	)
+	var before_lost_power: Dictionary = inventory.serialize_state()
+	_smart_workbench_power_available = false
+	var power_lost: Dictionary = _crafting.confirm_pending_craft(SMART_WORKBENCH_STATION_ID)
+	_check(
+		(
+			bool(selected.get("ok", false))
+			and not bool(power_lost.get("ok", false))
+			and inventory.serialize_state() == before_lost_power
+		),
+		"losing Smart Workbench power before confirmation consumes no ingredients or output"
+	)
+	_crafting.cancel_pending_craft()
+	_smart_workbench_power_available = true
+	selected = _crafting.begin_craft(
+		SMART_WORKBENCH_RECIPE_ID, inventory, SMART_WORKBENCH_STATION_ID
+	)
+	var crafted: Dictionary = _crafting.confirm_pending_craft(SMART_WORKBENCH_STATION_ID)
+	_check(
+		(
+			bool(selected.get("ok", false))
+			and bool(crafted.get("ok", false))
+			and inventory.get_item_count(CORD_ID) == 0
+			and inventory.get_item_count(STONE_ID) == 0
+			and inventory.get_item_count(CONDUCTIVE_COIL_ID) == 1
+		),
+		"a powered Smart Workbench atomically crafts one registered Conductive Coil"
+	)
+	_smart_workbench_power_available = false
 
 
 func _test_invalid_placement() -> void:
