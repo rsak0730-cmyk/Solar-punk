@@ -527,7 +527,7 @@ jobs:
           fi
           diagnostics="$RUNNER_TEMP/solarworld-android-emulator-setup-diagnostics.txt"
           if [[ -s "$diagnostics" ]]; then
-            diagnostic="$(tail -n 80 "$diagnostics" | tr '\r\n' ' ')"
+            diagnostic="$(tail -n 120 "$diagnostics" | tr '\r\n' ' ')"
             diagnostic="${diagnostic//%/%25}"
             diagnostic="${diagnostic//:/%3A}"
             diagnostic="${diagnostic//,/%2C}"

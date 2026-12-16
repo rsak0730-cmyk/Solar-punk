@@ -51,7 +51,7 @@ capture() {
   fi
   if command -v avdmanager >/dev/null 2>&1; then
     capture timeout 90 avdmanager list avd
-    capture timeout 90 avdmanager list device
+    capture timeout 90 bash -c 'avdmanager list device | grep -i -E "pixel[_ ]6|pixel 6" | head -n 15 || true'
   fi
   if command -v emulator >/dev/null 2>&1; then
     capture timeout 30 emulator -version
@@ -80,7 +80,7 @@ capture() {
     fi
   done
 
-  capture ps -ef
+  capture bash -c "ps -ef | grep -E '[e]mulator|[q]emu' || true"
   runtime_log="$RUNNER_TEMP/solarworld-android-emulator-runtime.log"
   if [[ -s "$runtime_log" ]]; then
     printf '\n--- Emulator test-script diagnostic log ---\n'
