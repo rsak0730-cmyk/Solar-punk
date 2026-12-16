@@ -1,6 +1,6 @@
 # Known Issues and Validation Boundaries
 
-Last reconciled: **2026-12-14**. The bounded M7 automation/fishing prototype is implemented; its exact-head Godot CI and debug-APK gates passed in run [49795912002](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49795912002) on implementation SHA `546232b81bd2d5d7296be07d7645eefb4e1b86ac`. M7 screenshots are captured and published, but human visual sign-off is still pending. Physical-device, renderer/release and source-parity gaps remain explicit.
+Last reconciled: **2026-12-16**. The bounded M7 automation/fishing prototype and responsive Automation-panel refinement passed the official Godot CI and debug-APK gates in run [49804602176](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49804602176) on code SHA `6d359e09ec49829b1a6d83e8c8f2ad20554fa04c`. Refreshed M7 screenshots are captured and published, but human visual sign-off is still pending. Physical-device, renderer/release and source-parity gaps remain explicit.
 
 ## M7 runtime and scoped CI validation (CI passed; visual sign-off and broader gates remain open)
 
@@ -13,7 +13,7 @@ Last reconciled: **2026-12-14**. The bounded M7 automation/fishing prototype is 
 ## Android and rendered/device acceptance
 
 - M6's historical verified debug APK was uploaded by run 49755459797 as a 75,817,296-byte artifact. M7 run [49795912002](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49795912002) uploaded artifact 16996494266 (76,444,904 bytes); the workflow verified archive integrity, signing, package ID `com.solarworld.game`, and `arm64-v8a` libraries. The earlier M7 Gradle plugin-resolution failure was transient; its exact-head retry passed.
-- Six screenshots are tracked in `docs/qa/screenshots/`: the main scene, M5 Farm/animal views, M6 energy panel, and M7 Automation desktop (1280×720) and compact (640×480) panels. Preliminary visual inspection found desktop content uses internal scrolling and compact controls fit without obvious overlap/cutoff, though compact text is small. Human sign-off is pending; the captures do not establish touch ergonomics, safe-area behavior or device performance.
+- Six screenshots are tracked in `docs/qa/screenshots/`: the main scene, M5 Farm/animal views, M6 energy panel, and refreshed M7 Automation desktop (1280×720) and compact (640×480) panels. Run 49804602176 verifies 16px-effective body text, initially visible compact route controls/task actions, automatic desktop scrolling, and no panel bounds or Foundation-HUD overlap. Human sign-off is pending; the captures do not establish touch ergonomics, safe-area behavior or device performance.
 - No physical Android device, Compatibility-renderer/device matrix, release AAB/signing, physical touch/safe-area review, or device frame-time/memory/thermal/battery profiling is evidenced. These remain separate release gates.
 
 ## M6 implementation limits (not parity-complete)
@@ -28,7 +28,7 @@ Last reconciled: **2026-12-14**. The bounded M7 automation/fishing prototype is 
 - M5 remains a two-crop/one-species prototype with farm utilities/storage and a Farm panel. Its exact-head official workflow passed seven Godot suites and screenshot/APK capture; source-complete catalogues, weather/offline crop simulation, automated irrigation, player survival, physical touch and full device acceptance remain open.
 - One authored home island is implemented. Procedural exploration, terrain-edit deltas, a multi-island archive/travel graph and streaming are not present.
 - Character, environment, building and HUD visuals have received scoped CI screenshot review only; broad visual, mobile-ergonomics and target-device review remain open.
-- M7 adds provisional finite-source transport and Fishing Drones, Resource Depots, authored fishing spots, a powered cistern sprinkler, and a HUD/F8 Automation panel. Their bounded runtime behavior, save/test paths, capture generation and debug APK passed official CI on implementation head `546232b` (run 49795912002). Preliminary visual inspection is complete; human sign-off on both M7 layouts is pending. This does not validate source-complete catalogues or parity, physical devices, multiplayer, airship travel or release packaging; M8/Phase 9 remains out of scope.
+- M7 adds provisional finite-source transport and Fishing Drones, Resource Depots, authored fishing spots, a powered cistern sprinkler, and a HUD/F8 Automation panel. Their bounded runtime behavior, save/test paths, refreshed responsive captures and debug APK passed official CI on code head `6d359e0` (run [49804602176](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49804602176)). Human visual sign-off on both updated M7 layouts is pending. This does not validate source-complete catalogues or parity, physical devices, multiplayer, airship travel or release packaging; M8/Phase 9 remains out of scope.
 
 ## Persistence boundaries
 

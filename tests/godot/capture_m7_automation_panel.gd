@@ -286,6 +286,30 @@ func _validate_panel_layout(
 		):
 			push_error("Automation control extends outside the scroll viewport: " + control.name)
 			return false
+	return _container_children_do_not_overlap(panel._layout)
+
+
+func _container_children_do_not_overlap(container: Container) -> bool:
+	var visible_children: Array[Control] = []
+	for child in container.get_children():
+		if child is Control and (child as Control).visible:
+			visible_children.append(child as Control)
+	for first_index in range(visible_children.size()):
+		for second_index in range(first_index + 1, visible_children.size()):
+			var first_rect: Rect2 = visible_children[first_index].get_global_rect()
+			var second_rect: Rect2 = visible_children[second_index].get_global_rect()
+			var overlap: Rect2 = first_rect.intersection(second_rect)
+			if overlap.size.x > 0.5 and overlap.size.y > 0.5:
+				push_error(
+					(
+						"Automation controls overlap: %s and %s."
+						% [visible_children[first_index].name, visible_children[second_index].name]
+					)
+				)
+				return false
+	for child in visible_children:
+		if child is Container and not _container_children_do_not_overlap(child as Container):
+			return false
 	return true
 
 
