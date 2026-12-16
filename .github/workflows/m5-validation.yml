@@ -527,11 +527,16 @@ jobs:
           fi
           diagnostics="$RUNNER_TEMP/solarworld-android-emulator-setup-diagnostics.txt"
           if [[ -s "$diagnostics" ]]; then
-            diagnostic="$(tail -n 120 "$diagnostics" | tr '\r\n' ' ')"
-            diagnostic="${diagnostic//%/%25}"
-            diagnostic="${diagnostic//:/%3A}"
-            diagnostic="${diagnostic//,/%2C}"
-            printf '::error title=Android emulator setup snapshot::%s\n' "$diagnostic"
+            python3 - "$diagnostics" <<'PY'
+          import sys
+          from pathlib import Path
+
+          text = " ".join(Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").split())
+          chunks = [text[index:index + 3000] for index in range(0, len(text), 3000)]
+          for index, chunk in enumerate(chunks, start=1):
+              escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Android emulator setup snapshot {index}/{len(chunks)}::{escaped}")
+          PY
           fi
           {
             echo '### Android emulator QA failure details'
