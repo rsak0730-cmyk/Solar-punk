@@ -503,6 +503,7 @@ jobs:
           emulator-boot-timeout: 600
           disable-linux-hw-accel: auto
           enable-hw-keyboard: true
+          working-directory: ${{ github.workspace }}
           script: >-
             bash tools/ci/run_with_diagnostics.sh android-emulator-runtime
             bash tools/ci/test_android_emulator.sh

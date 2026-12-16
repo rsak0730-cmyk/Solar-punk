@@ -114,6 +114,7 @@ class ProjectContractTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
         self.assertIn("reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731", workflow)
         self.assertIn("target: google_apis_playstore", workflow)
+        self.assertIn("working-directory: ${{ github.workspace }}", workflow)
         self.assertIn("Export and verify the isolated Compatibility renderer APK", workflow)
         self.assertIn("verify_android_aab.sh", workflow)
         self.assertIn("run_with_diagnostics.sh", workflow)
