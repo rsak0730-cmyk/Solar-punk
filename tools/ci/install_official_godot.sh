@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'status=$?; printf "::error title=Godot release installer failed::exit %s at line %s: %s\n" "$status" "$LINENO" "$BASH_COMMAND" >&2; exit "$status"' ERR
+trap 'status=$?; printf "::error file=tools/ci/install_official_godot.sh,line=%s,title=Godot release installer failed::exit %s while running: %s\n" "$LINENO" "$status" "$BASH_COMMAND"; exit "$status"' ERR
+
+fail() {
+  printf '::error file=tools/ci/install_official_godot.sh::%s\n' "$1"
+  exit 1
+}
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/tools/versions.env"
@@ -9,12 +14,10 @@ source "$ROOT/tools/versions.env"
 : "${GITHUB_ENV:?GITHUB_ENV must be set by the CI runner}"
 
 if [[ "$GODOT_VERSION" != "4.8-stable" || "$GODOT_EXPORT_TEMPLATES_VERSION" != "$GODOT_VERSION" ]]; then
-  echo "The CI installer is pinned to the official Godot 4.8-stable editor and matching templates." >&2
-  exit 1
+  fail "The CI installer is pinned to the official Godot 4.8-stable editor and matching templates."
 fi
 if [[ ! "$GODOT_SHA512_SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-  echo "The pinned official SHA512-SUMS.txt SHA-256 digest is missing or malformed." >&2
-  exit 1
+  fail "The pinned official SHA512-SUMS.txt SHA-256 digest is missing or malformed."
 fi
 
 release_url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
@@ -60,8 +63,7 @@ extract_manifest_entry() {
     }
     END { if (count != 1) exit 1 }
   ' "$manifest" > "$selected_entry"; then
-    echo "Expected exactly one official SHA-512 entry for $asset_name." >&2
-    exit 1
+    fail "Expected exactly one official SHA-512 entry for $asset_name."
   fi
   printf '%s\n' "$selected_entry"
 }
@@ -74,8 +76,7 @@ done
 
 editor_binary_name="Godot_v${GODOT_VERSION}_linux.x86_64"
 if ! unzip -Z1 "$editor_archive" | awk -v expected="$editor_binary_name" '$0 == expected { found = 1 } END { exit !found }'; then
-  echo "The checksum-verified editor archive does not contain the expected Linux x86_64 binary." >&2
-  exit 1
+  fail "The checksum-verified editor archive does not contain the expected Linux x86_64 binary."
 fi
 unzip -q -o "$editor_archive" "$editor_binary_name" -d "$godot_dir"
 GODOT_BIN="$godot_dir/$editor_binary_name"
@@ -85,21 +86,18 @@ echo "Official editor reports: $editor_version"
 
 mapfile -t version_entries < <(unzip -Z1 "$templates_archive" | awk '/(^|\/)version\.txt$/ { print }')
 if [[ "${#version_entries[@]}" -ne 1 ]]; then
-  echo "Expected exactly one version.txt in the checksum-verified export templates archive." >&2
-  exit 1
+  fail "Expected exactly one version.txt in the checksum-verified export templates archive."
 fi
 version_entry="${version_entries[0]}"
 template_version="$(unzip -p "$templates_archive" "$version_entry" | tr -d '\r\n')"
 if [[ -z "$template_version" || "$template_version" != "$editor_version" ]]; then
-  echo "Export-template version '$template_version' does not exactly match editor '$editor_version'." >&2
-  exit 1
+  fail "Export-template version '$template_version' does not exactly match editor '$editor_version'."
 fi
 
 template_root="${version_entry%version.txt}"
 source_template_entry="${template_root}android_source.zip"
 if ! unzip -Z1 "$templates_archive" | awk -v expected="$source_template_entry" '$0 == expected { found = 1 } END { exit !found }'; then
-  echo "The official template archive does not contain the Gradle Android source template." >&2
-  exit 1
+  fail "The official template archive does not contain the Gradle Android source template."
 fi
 
 export_templates_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$template_version"
