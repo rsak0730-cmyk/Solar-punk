@@ -67,9 +67,48 @@ wait_for_app() {
   return 1
 }
 
+dismiss_fullscreen_prompt() {
+  sleep 2 # Let Android finish displaying its one-time immersive-mode confirmation.
+  local device_tree="/sdcard/solarworld-system-ui.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-system-ui.xml"
+  if ! "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+    || ! "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1; then
+    echo "Could not inspect the Android UI for a first-launch fullscreen prompt."
+    return 0
+  fi
+  local coordinates
+  coordinates="$(python3 - "$host_tree" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = ET.parse(Path(sys.argv[1])).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("text", "").strip() != "Got it":
+        continue
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+    if bounds:
+        left, top, right, bottom = (int(value) for value in bounds.groups())
+        print((left + right) // 2, (top + bottom) // 2)
+        break
+PY
+)"
+  if [[ -z "$coordinates" ]]; then
+    echo "No Android fullscreen confirmation prompt is present."
+    return 0
+  fi
+  local x y
+  read -r x y <<< "$coordinates"
+  printf 'Dismissing the Android fullscreen confirmation at %s,%s.\n' "$x" "$y"
+  "${ADB[@]}" shell input tap "$x" "$y"
+  sleep 1
+}
+
 launch_app() {
   "${ADB[@]}" shell monkey -p "$PACKAGE_ID" -c android.intent.category.LAUNCHER 1
   wait_for_app
+  dismiss_fullscreen_prompt
 }
 
 find_save_file() {

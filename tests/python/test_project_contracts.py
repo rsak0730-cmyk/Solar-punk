@@ -154,6 +154,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print', emulator_test)
         self.assertIn("grep -m1 '/saves/slot_01.json$'", emulator_test)
         self.assertNotIn('shell run-as "$PACKAGE_ID" sh -c', emulator_test)
+        self.assertIn("dismiss_fullscreen_prompt", emulator_test)
+        self.assertIn('node.attrib.get("text", "").strip() != "Got it"', emulator_test)
         self.assertIn("uiautomator dump --compressed", emulator_test)
         self.assertIn('node.attrib.get("text", "").strip() not in {"Save", "Save game"}', emulator_test)
         self.assertIn("Recent application warnings/errors for PID", emulator_test)
