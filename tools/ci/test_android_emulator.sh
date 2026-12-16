@@ -73,7 +73,8 @@ launch_app() {
 }
 
 find_save_file() {
-  for _ in $(seq 1 30); do
+  local attempts="${1:-30}"
+  for _ in $(seq 1 "$attempts"); do
     local path
     path="$("${ADB[@]}" shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print 2>/dev/null \
       | tr -d '\r' | grep -m1 '/saves/slot_01.json$' || true)"
@@ -83,16 +84,58 @@ find_save_file() {
     fi
     sleep 1
   done
-  echo "The app-local slot 1 save was not created." >&2
-  echo "App-local files after the save request:" >&2
-  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -maxdepth 6 -type f -print 2>&1 | head -n 120 >&2 || true
+  return 1
+}
+
+tap_save_button() {
+  local device_tree="/sdcard/solarworld-save-controls.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-save-controls.xml"
+  "${ADB[@]}" shell uiautomator dump --compressed "$device_tree"
+  "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null
+  local coordinates
+  coordinates="$(python3 - "$host_tree" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = ET.parse(Path(sys.argv[1])).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("text", "").strip() not in {"Save", "Save game"} and node.attrib.get("content-desc", "").strip() not in {"Save", "Save game"}:
+        continue
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+    if bounds:
+        left, top, right, bottom = (int(value) for value in bounds.groups())
+        print((left + right) // 2, (top + bottom) // 2)
+        break
+else:
+    labels = [
+        (node.attrib.get("text", ""), node.attrib.get("content-desc", ""), node.attrib.get("bounds", ""))
+        for node in root.iter("node")
+        if node.attrib.get("text") or node.attrib.get("content-desc")
+    ]
+    print(f"Could not find the Save control in Android's UI tree: {labels}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+)" || return 1
+  local x y
+  read -r x y <<< "$coordinates"
+  printf 'Tapping the on-screen Save button at %s,%s.\n' "$x" "$y"
+  "${ADB[@]}" shell input tap "$x" "$y"
+}
+
+report_missing_save() {
+  echo "The app-local slot 1 save was not created after the keyboard shortcut and Save-button tap." >&2
+  echo "App-local directories:" >&2
+  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -maxdepth 4 -type d -print 2>&1 | head -n 80 >&2 || true
+  echo "Any slot 1 save paths:" >&2
+  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print 2>&1 | head -n 20 >&2 || true
   local app_pid
   app_pid="$("${ADB[@]}" shell pidof "$PACKAGE_ID" | tr -d '\r' | awk '{print $1}')"
   if [[ -n "$app_pid" ]]; then
-    echo "Recent application logcat for PID $app_pid:" >&2
-    "${ADB[@]}" logcat -d --pid "$app_pid" -t 300 2>&1 | tail -n 100 >&2 || true
+    echo "Recent application warnings/errors for PID $app_pid:" >&2
+    "${ADB[@]}" logcat -d --pid "$app_pid" -t 300 '*:W' 2>&1 | tail -n 50 >&2 || true
   fi
-  return 1
 }
 
 copy_save_file() {
@@ -106,7 +149,13 @@ copy_save_file() {
 launch_app
 sleep 12
 "${ADB[@]}" shell input keyevent KEYCODE_F5 # Godot's configured manual-save action.
-save_relative_path="$(find_save_file)"
+if ! save_relative_path="$(find_save_file 5)"; then
+  echo "F5 did not create the save; locating and tapping the on-screen Save button."
+  if ! tap_save_button || ! save_relative_path="$(find_save_file 15)"; then
+    report_missing_save
+    exit 1
+  fi
+fi
 printf 'App-local save file: %s\n' "$save_relative_path"
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-before.json"
 
@@ -149,12 +198,14 @@ print(
 )
 PY
 
-# Force-stop and cold-relaunch while airplane mode remains enabled; manual save confirms restore.
+# Force-stop and cold-relaunch; a second camera toggle plus pause-save verifies the restored state.
 "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
 launch_app
 sleep 10
-"${ADB[@]}" shell input keyevent KEYCODE_F5
+"${ADB[@]}" shell input keyevent KEYCODE_C # Loaded first-person mode should toggle back to third-person.
 sleep 2
+"${ADB[@]}" shell input keyevent KEYCODE_HOME
+sleep 3
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json"
 python3 - "$RUNNER_TEMP/solarworld-offline-save-after-pause.json" \
   "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json" <<'PY'
@@ -176,10 +227,14 @@ def read_snapshot(path: str) -> dict:
         raise
 
 
-paused = read_snapshot(sys.argv[1])["payload"]["data"]
-reloaded = read_snapshot(sys.argv[2])["payload"]["data"]
-assert reloaded["player"]["camera"]["mode"] == paused["player"]["camera"]["mode"]
-print("Offline cold relaunch restored the pause-saved player camera state.")
+paused_snapshot = read_snapshot(sys.argv[1])["payload"]
+reloaded_snapshot = read_snapshot(sys.argv[2])["payload"]
+paused = paused_snapshot["data"]
+reloaded = reloaded_snapshot["data"]
+assert paused["player"]["camera"]["mode"] == "first_person", paused
+assert reloaded["player"]["camera"]["mode"] == "third_person", reloaded
+assert reloaded_snapshot["saved_at_unix"] > paused_snapshot["saved_at_unix"]
+print("Offline cold relaunch restored the saved first-person state; a second toggle and pause-save persisted third-person.")
 PY
 
 # Use the Google Play emulator image's TalkBack service and inspect the real Android accessibility tree.

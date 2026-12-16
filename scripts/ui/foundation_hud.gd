@@ -191,6 +191,8 @@ func _build_interface() -> void:
 	controls.add_child(_quality_option)
 	var save_button := Button.new()
 	save_button.text = "Save"
+	save_button.accessibility_name = "Save game"
+	save_button.accessibility_description = "Saves your progress to local slot 1 on this device."
 	save_button.custom_minimum_size = Vector2(64.0, 38.0)
 	save_button.pressed.connect(_on_save_pressed)
 	controls.add_child(save_button)
