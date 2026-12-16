@@ -75,8 +75,8 @@ launch_app() {
 find_save_file() {
   for _ in $(seq 1 30); do
     local path
-    path="$("${ADB[@]}" shell run-as "$PACKAGE_ID" sh -c \
-      'find . -type f -path "*/saves/slot_01.json" -print -quit' 2>/dev/null | tr -d '\r')"
+    path="$("${ADB[@]}" shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print 2>/dev/null \
+      | tr -d '\r' | grep -m1 '/saves/slot_01.json$' || true)"
     if [[ -n "$path" ]]; then
       printf '%s\n' "$path"
       return 0
