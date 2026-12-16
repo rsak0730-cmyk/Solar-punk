@@ -1,10 +1,12 @@
 # Known Issues and Validation Boundaries
 
-Last reconciled: **2026-12-14**. Current M6 CI results supersede the earlier suite and export failures; keep physical-device and source-parity gaps explicit.
+Last reconciled: **2026-12-14**. M7 automation/fishing integration is active on `arena/426bb461-solar-punk`. Static checks pass, but no M7 Godot/Android/runtime or screenshot evidence exists; keep physical-device and source-parity gaps explicit.
 
-## M6 runtime and current-head validation
+## M7 runtime and current-head validation (pending)
 
-- The exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) on `e73a10a92d088548487a887263d5abc3ac3e1477` passed project/static checks, official Godot 4.8 import, the 120-frame smoke, all ten suites, rendered captures, Android debug APK export, APK verification, and artifact upload. The requested bounded M6 CI gate is passed.
+- Historical M6 exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) on `e73a10a92d088548487a887263d5abc3ac3e1477` passed project/static checks, official Godot 4.8 import, the 120-frame smoke, all ten suites, rendered captures, Android debug APK export, APK verification, and artifact upload. It validates only the historical M6 head, not M7.
+- Local M7 validation currently passes the project validator, all 27 Python tests, GDScript format/lint across 78 files, workflow YAML parsing, and `git diff --check`. `test_automation_fishing.gd` and the desktop/compact capture harness have not run in Godot. No local `godot`/`godot4` executable is available; an earlier 4.8 download attempt failed at GitHub's redirected asset host.
+- The updated official workflow includes an eleventh Godot suite for M7 and optional desktop/compact panel screenshots. Exact-head M7 CI, human screenshot review, Godot import/smoke, Android APK export and verification remain pending.
 - Earlier suite diagnostics found two undeclared `_battery_energy` references in the battery snapshot path; commit `e7499f4` corrected them to `_battery_energy_kwh`. Screenshot review found the network-visualization control partly below the fold; commit `2a8f0eb` reduced the summary/device label minimum heights, and the updated M6 capture shows the control fully.
 - No local `godot`/`godot4` executable is available. Official CI provides the current Godot evidence. Static checks are not a substitute for this engine/runtime evidence.
 
@@ -26,7 +28,7 @@ Last reconciled: **2026-12-14**. Current M6 CI results supersede the earlier sui
 - M5 remains a two-crop/one-species prototype with farm utilities/storage and a Farm panel. Its exact-head official workflow passed seven Godot suites and screenshot/APK capture; source-complete catalogues, weather/offline crop simulation, automated irrigation, player survival, physical touch and full device acceptance remain open.
 - One authored home island is implemented. Procedural exploration, terrain-edit deltas, a multi-island archive/travel graph and streaming are not present.
 - Character, environment, building and HUD visuals have received scoped CI screenshot review only; broad visual, mobile-ergonomics and target-device review remain open.
-- No multiplayer, drones, airship travel, source-complete parity release or parity row marked Complete is included. Do not start M7.
+- M7 adds provisional finite-source transport and Fishing Drones, Resource Depots, authored fishing spots, a powered cistern sprinkler, and a HUD/F8 Automation panel. These are not source-catalogue or parity claims. Their runtime behavior and captured layout are not yet engine-verified. No multiplayer, airship travel or source-complete parity release is included; M8/Phase 9 remains out of scope.
 
 ## Persistence boundaries
 

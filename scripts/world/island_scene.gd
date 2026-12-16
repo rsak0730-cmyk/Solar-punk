@@ -46,6 +46,7 @@ var _placement_validator: BuildingPlacementValidator = BuildingPlacementValidato
 var _terrain_collision_body: StaticBody3D
 var _farm_runtime: IslandFarmRuntime
 var _energy_runtime: IslandEnergyRuntime
+var _feature_services: IslandFeatureServices
 
 @onready var spawn_point: Marker3D = $SpawnPoint
 @onready var _terrain_visuals: Node3D = $TerrainVisuals
@@ -81,7 +82,7 @@ func _ready() -> void:
 		push_error("IslandScene could not initialize farming and animal runtime services.")
 		return
 	if not _setup_energy_runtime():
-		push_error("IslandScene could not initialize renewable energy services.")
+		push_error("IslandScene could not initialize energy, fishing, and automation services.")
 		return
 	_build_fall_recovery()
 	_built = true
@@ -97,6 +98,8 @@ func _process(delta: float) -> void:
 		_farm_runtime.simulate(delta)
 	if is_instance_valid(_energy_runtime):
 		_energy_runtime.simulate(delta)
+	if is_instance_valid(_feature_services):
+		_feature_services.simulate(delta)
 
 
 func _setup_farm_runtime() -> bool:
@@ -126,11 +129,25 @@ func _setup_energy_runtime() -> bool:
 	_energy_runtime = IslandEnergyRuntime.new()
 	_energy_runtime.name = "EnergyRuntime"
 	add_child(_energy_runtime)
-	return _energy_runtime.configure(self, _building_catalog, visualizer)
+	if not _energy_runtime.configure(self, _building_catalog, visualizer):
+		return false
+	_feature_services = IslandFeatureServices.new()
+	add_child(_feature_services)
+	return _feature_services.configure(self, _building_catalog, _energy_runtime)
 
 
 func get_energy_runtime() -> IslandEnergyRuntime:
 	return _energy_runtime if is_instance_valid(_energy_runtime) else null
+
+
+func get_fishing_runtime() -> IslandFishingRuntime:
+	return _feature_services.fishing_runtime if is_instance_valid(_feature_services) else null
+
+
+func get_automation_runtime() -> IslandAutomationRuntime:
+	return (
+		_feature_services.get_automation_runtime() if is_instance_valid(_feature_services) else null
+	)
 
 
 func get_surface_height(x: float, z: float) -> float:
@@ -161,7 +178,8 @@ func get_surface_height(x: float, z: float) -> float:
 		+ broad_variation
 		+ fine_variation
 	)
-	return lerpf(hand_sculpted_height, 0.14, _smoothstep(0.60, 1.0, radial_distance))
+	var blend: float = clampf((radial_distance - 0.60) / 0.40, 0.0, 1.0)
+	return lerpf(hand_sculpted_height, 0.14, blend * blend * (3.0 - 2.0 * blend))
 
 
 func contains_world_position(world_position: Vector3, radial_limit: float = 1.06) -> bool:
@@ -681,6 +699,8 @@ func place_structure(
 	)
 	if is_instance_valid(_energy_runtime):
 		_energy_runtime.refresh_network_state()
+	if is_instance_valid(_feature_services):
+		_feature_services.refresh_structures()
 	runtime_state_changed.emit()
 	return {"ok": true, "structure_id": structure_id, "structure": structure}
 
@@ -689,11 +709,18 @@ func remove_placed_structure(structure_id: StringName) -> Dictionary:
 	var structure: PlacedStructure = _placed_structures.get(structure_id) as PlacedStructure
 	if not is_instance_valid(structure):
 		return {"ok": false, "error": "Placed structure was not found."}
+	var automation_runtime: IslandAutomationRuntime = get_automation_runtime()
+	if is_instance_valid(automation_runtime):
+		var automation_check: Dictionary = automation_runtime.can_remove_structure(structure_id)
+		if not bool(automation_check.get("ok", false)):
+			return automation_check
 	var serialized_state: Dictionary = structure.serialize_state()
 	_placed_structures.erase(structure_id)
 	structure.queue_free()
 	if is_instance_valid(_energy_runtime):
 		_energy_runtime.refresh_network_state()
+	if is_instance_valid(_feature_services):
+		_feature_services.refresh_structures()
 	runtime_state_changed.emit()
 	return {"ok": true, "state": serialized_state}
 
@@ -713,6 +740,8 @@ func reset_runtime_state() -> void:
 		_farm_runtime.reset_runtime_state(true)
 	if is_instance_valid(_energy_runtime):
 		_energy_runtime.reset_runtime_state()
+	if is_instance_valid(_feature_services):
+		_feature_services.reset_runtime_state()
 
 
 func serialize_runtime_state() -> Dictionary:
@@ -737,6 +766,8 @@ func serialize_runtime_state() -> Dictionary:
 		state.merge(_farm_runtime.serialize_state(), true)
 	if is_instance_valid(_energy_runtime):
 		state["energy"] = _energy_runtime.serialize_state()
+	if is_instance_valid(_feature_services):
+		state.merge(_feature_services.serialize_state(), true)
 	return state
 
 
@@ -823,6 +854,8 @@ func can_restore_runtime_state(state: Variant) -> bool:
 		)
 		or not is_instance_valid(_energy_runtime)
 		or not _energy_runtime.can_restore_state(state, raw_structures)
+		or not is_instance_valid(_feature_services)
+		or not _feature_services.can_restore_state(state, raw_structures)
 	):
 		return false
 
@@ -855,12 +888,16 @@ func restore_runtime_state(state: Dictionary) -> bool:
 		_resource_pickups_root.add_child(pickup)
 		_resource_pickups[pickup_id] = pickup
 	_clear_placed_structures()
+	if is_instance_valid(_feature_services):
+		_feature_services.reset_runtime_state()
 	_next_structure_ordinal = int(state.get("next_structure_ordinal", 1))
 	for structure_state in state.get("structures", []):
 		_spawn_structure_from_state(structure_state)
 	if not is_instance_valid(_farm_runtime) or not _farm_runtime.restore_state(state):
 		return false
-	return is_instance_valid(_energy_runtime) and _energy_runtime.restore_state(state)
+	if not is_instance_valid(_energy_runtime) or not _energy_runtime.restore_state(state):
+		return false
+	return is_instance_valid(_feature_services) and _feature_services.restore_state(state)
 
 
 func _clear_placed_structures() -> void:
@@ -890,18 +927,14 @@ func _spawn_structure_from_state(state: Dictionary) -> void:
 
 func _get_player_inventory() -> InventorySystem:
 	var player: Node = get_tree().get_first_node_in_group("player_character")
-	if player == null:
-		return null
-	return player.get_node_or_null("Inventory") as InventorySystem
+	return player.get_node_or_null("Inventory") as InventorySystem if player != null else null
 
 
 func _get_world_manager() -> WorldManager:
 	var ancestor: Node = get_parent()
-	while ancestor != null:
-		if ancestor is WorldManager:
-			return ancestor as WorldManager
+	while ancestor != null and not ancestor is WorldManager:
 		ancestor = ancestor.get_parent()
-	return null
+	return ancestor as WorldManager
 
 
 func _add_multimesh_batch(
@@ -987,8 +1020,3 @@ func _is_reserved_for_landmark(point: Vector2) -> bool:
 		if point.distance_to(site) < 1.35:
 			return true
 	return false
-
-
-func _smoothstep(edge_start: float, edge_end: float, value: float) -> float:
-	var amount: float = clampf((value - edge_start) / (edge_end - edge_start), 0.0, 1.0)
-	return amount * amount * (3.0 - 2.0 * amount)

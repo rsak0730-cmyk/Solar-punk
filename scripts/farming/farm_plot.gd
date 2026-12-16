@@ -156,11 +156,12 @@ func can_water() -> bool:
 	return _catalog.get_soil(soil_id) != null and moisture < 0.98
 
 
-func apply_water() -> Dictionary:
+func apply_water(mark_state_changed: bool = true) -> Dictionary:
 	if not can_water():
 		return _failure("This plot is already well watered or unavailable.")
 	moisture = 1.0
-	_island.mark_runtime_state_changed()
+	if mark_state_changed:
+		_island.mark_runtime_state_changed()
 	return {"ok": true, "moisture": moisture}
 
 

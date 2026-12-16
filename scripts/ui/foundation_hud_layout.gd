@@ -44,6 +44,9 @@ static func apply_layout(root: CanvasLayer, controls: Dictionary) -> void:
 	_layout_management_panel(
 		controls.get("energy") as Control, available_width, safe, panel_top, panel_bottom
 	)
+	_layout_management_panel(
+		controls.get("automation") as Control, available_width, safe, panel_top, panel_bottom
+	)
 	var farm_action_grid: GridContainer = controls.get("farm_action_grid") as GridContainer
 	if is_instance_valid(farm_action_grid):
 		farm_action_grid.columns = 1 if compact else 2

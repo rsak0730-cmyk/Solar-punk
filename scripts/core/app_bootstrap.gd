@@ -2,8 +2,10 @@ extends Node3D
 
 const ACTIVE_SAVE_SLOT: int = 1
 const DIRTY_CHECK_INTERVAL_SECONDS: float = 0.75
+const AUTOMATION_UI_REFRESH_INTERVAL_SECONDS: float = 0.35
 
 var _dirty_check_elapsed: float = 0.0
+var _automation_ui_refresh_elapsed: float = 0.0
 var _last_recorded_position: Vector3 = Vector3.ZERO
 var _last_recorded_camera: Dictionary = {}
 var _save_manager: Node
@@ -12,6 +14,7 @@ var _crafting_system: CraftingSystem
 var _farming_system: FarmingSystem
 var _animal_system: AnimalSystem
 var _energy_runtime: IslandEnergyRuntime
+var _automation_runtime: IslandAutomationRuntime
 var _sun: DirectionalLight3D
 var _world_environment: WorldEnvironment
 var _active_craft_station_id: StringName = &"hand"
@@ -29,6 +32,7 @@ func _ready() -> void:
 	_setup_building_and_crafting()
 	_setup_farming_and_animals()
 	_setup_energy_management()
+	_setup_automation_management()
 	_sun = get_node_or_null("Sun") as DirectionalLight3D
 	_world_environment = get_node_or_null("WorldEnvironment") as WorldEnvironment
 	_hud.manual_save_requested.connect(_save_now)
@@ -136,6 +140,17 @@ func _setup_energy_management() -> void:
 	_bind_active_energy_runtime()
 
 
+func _setup_automation_management() -> void:
+	var panel: AutomationManagementPanel = _hud.get_automation_panel()
+	panel.panel_toggled.connect(_on_automation_panel_toggled)
+	panel.configure_job_requested.connect(_on_automation_job_configure_requested)
+	panel.device_enabled_requested.connect(_on_automation_device_enabled_requested)
+	panel.clear_job_requested.connect(_on_automation_job_clear_requested)
+	panel.depot_store_requested.connect(_on_automation_depot_store_requested)
+	panel.depot_withdraw_requested.connect(_on_automation_depot_withdraw_requested)
+	_bind_active_automation_runtime()
+
+
 func _bind_active_energy_runtime() -> void:
 	if is_instance_valid(_energy_runtime):
 		var previous_callback: Callable = Callable(self, "_on_energy_state_changed")
@@ -156,6 +171,98 @@ func _bind_active_energy_runtime() -> void:
 func _on_energy_state_changed(state: Dictionary) -> void:
 	_hud.update_energy_state(state)
 	_apply_environment_presentation(state)
+
+
+func _bind_active_automation_runtime() -> void:
+	if is_instance_valid(_automation_runtime):
+		var previous_callback: Callable = Callable(self, "_on_automation_state_changed")
+		if _automation_runtime.automation_state_changed.is_connected(previous_callback):
+			_automation_runtime.automation_state_changed.disconnect(previous_callback)
+	var island: IslandScene = _world_manager.get_active_island()
+	_automation_runtime = island.get_automation_runtime() if island != null else null
+	if not is_instance_valid(_automation_runtime):
+		_hud.update_automation_state({})
+		return
+	var callback: Callable = Callable(self, "_on_automation_state_changed")
+	if not _automation_runtime.automation_state_changed.is_connected(callback):
+		_automation_runtime.automation_state_changed.connect(callback)
+	_hud.update_automation_state(_automation_runtime.get_current_state())
+
+
+func _on_automation_state_changed(state: Dictionary) -> void:
+	_hud.update_automation_state(state)
+
+
+func _on_automation_panel_toggled(opened: bool) -> void:
+	if not opened:
+		return
+	if is_instance_valid(_construction_system):
+		_construction_system.cancel_build_mode()
+	if is_instance_valid(_crafting_system):
+		_crafting_system.cancel_pending_craft()
+	_hud.show_farm_panel(false)
+	_hud.show_energy_panel(false)
+	_hud.hide_crafting_panel()
+	if is_instance_valid(_automation_runtime):
+		_hud.update_automation_state(_automation_runtime.get_current_state())
+
+
+func _on_automation_job_configure_requested(
+	device_id: StringName,
+	source_id: StringName,
+	destination_id: StringName,
+	filter_item_id: StringName,
+	interval_seconds: float,
+	priority: int
+) -> void:
+	if not is_instance_valid(_automation_runtime):
+		_hud.show_feedback("Automation is unavailable on this island.")
+		return
+	var result: Dictionary = _automation_runtime.configure_job(
+		device_id, source_id, destination_id, filter_item_id, interval_seconds, priority
+	)
+	_handle_automation_result(result, "Route and schedule saved.")
+
+
+func _on_automation_device_enabled_requested(device_id: StringName, enabled: bool) -> void:
+	if not is_instance_valid(_automation_runtime):
+		_hud.show_feedback("Automation is unavailable on this island.")
+		return
+	var result: Dictionary = _automation_runtime.set_device_enabled(device_id, enabled)
+	_handle_automation_result(result, "Automation task updated.")
+
+
+func _on_automation_job_clear_requested(device_id: StringName) -> void:
+	if not is_instance_valid(_automation_runtime):
+		_hud.show_feedback("Automation is unavailable on this island.")
+		return
+	var result: Dictionary = _automation_runtime.clear_job(device_id)
+	_handle_automation_result(result, "Automation task cleared.")
+
+
+func _on_automation_depot_store_requested(depot_id: StringName) -> void:
+	if not is_instance_valid(_automation_runtime):
+		_hud.show_feedback("Automation is unavailable on this island.")
+		return
+	var result: Dictionary = _automation_runtime.transfer_player_items_to_depot(depot_id)
+	_handle_automation_result(result, "Pack items moved into the Resource Depot.")
+
+
+func _on_automation_depot_withdraw_requested(depot_id: StringName) -> void:
+	if not is_instance_valid(_automation_runtime):
+		_hud.show_feedback("Automation is unavailable on this island.")
+		return
+	var result: Dictionary = _automation_runtime.transfer_depot_items_to_player(depot_id)
+	_handle_automation_result(result, "Depot items moved into your pack.")
+
+
+func _handle_automation_result(result: Dictionary, success_message: String) -> void:
+	if not bool(result.get("ok", false)):
+		_hud.show_feedback(str(result.get("error", "Automation request failed.")))
+		return
+	_hud.show_feedback(str(result.get("feedback", success_message)))
+	if is_instance_valid(_automation_runtime):
+		_hud.update_automation_state(_automation_runtime.get_current_state())
 
 
 func _on_energy_panel_toggled(opened: bool) -> void:
@@ -274,6 +381,15 @@ func _on_animal_invite_requested(species_id: StringName) -> void:
 
 
 func _process(delta: float) -> void:
+	_automation_ui_refresh_elapsed += delta
+	if _automation_ui_refresh_elapsed >= AUTOMATION_UI_REFRESH_INTERVAL_SECONDS:
+		_automation_ui_refresh_elapsed = 0.0
+		if (
+			is_instance_valid(_automation_runtime)
+			and is_instance_valid(_hud)
+			and _hud.is_automation_panel_open()
+		):
+			_hud.update_automation_state(_automation_runtime.get_current_state())
 	_dirty_check_elapsed += delta
 	if _dirty_check_elapsed < DIRTY_CHECK_INTERVAL_SECONDS:
 		return
@@ -310,6 +426,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("energy_panel") and not (event is InputEventKey and event.echo):
 		_hud.toggle_energy_panel()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("automation_panel") and not (event is InputEventKey and event.echo):
+		_hud.toggle_automation_panel()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("manual_save") and not (event is InputEventKey and event.echo):
@@ -499,6 +619,7 @@ func _on_active_island_changed(island_id: StringName) -> void:
 	if island != null:
 		_hud.set_world_name(island.definition.display_name, island_id)
 	_bind_active_energy_runtime()
+	_bind_active_automation_runtime()
 
 
 func _is_number(value: Variant) -> bool:

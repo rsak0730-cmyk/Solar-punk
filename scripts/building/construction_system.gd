@@ -262,6 +262,15 @@ func confirm_dismantle() -> Dictionary:
 	if player.global_position.distance_to(structure.global_position) > MAX_DISMANTLE_DISTANCE:
 		return _failure("Move closer to dismantle this structure.")
 	var building: BuildingDefinition = structure.definition
+	var automation_runtime: IslandAutomationRuntime = island.get_automation_runtime()
+	if is_instance_valid(automation_runtime):
+		var automation_check: Dictionary = automation_runtime.can_remove_structure(
+			_target_structure_id
+		)
+		if not bool(automation_check.get("ok", false)):
+			return _failure(
+				str(automation_check.get("error", "Automation state prevents dismantling."))
+			)
 	var capacity_check: Dictionary = player.inventory.transact([], building.costs, true)
 	if not bool(capacity_check.get("ok", false)):
 		return _failure(

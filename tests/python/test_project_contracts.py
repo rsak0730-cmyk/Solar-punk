@@ -58,6 +58,53 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("IslandEnergyRuntime", runtime)
         self.assertIn('state["energy"]', runtime)
 
+    def test_m7_automation_fishing_and_ci_are_required(self) -> None:
+        required = (
+            "scripts/automation/automation_contract.gd",
+            "scripts/automation/automation_storage.gd",
+            "scripts/automation/island_automation_runtime.gd",
+            "scripts/automation/automation_persistence_validator.gd",
+            "scripts/automation/automation_state_presenter.gd",
+            "scripts/fishing/fishing_catalog.gd",
+            "scripts/fishing/fishing_location_definition.gd",
+            "scripts/fishing/island_fishing_runtime.gd",
+            "scripts/fishing/fishing_spot.gd",
+            "scripts/world/island_feature_services.gd",
+            "scripts/ui/automation_management_panel.gd",
+            "data/buildings/resource_depot.tres",
+            "data/buildings/transport_drone.tres",
+            "data/buildings/fishing_drone.tres",
+            "data/buildings/automated_sprinkler.tres",
+            "data/fishing/sunwell_pool.tres",
+            "data/fishing/windward_pool.tres",
+            "data/items/sunscale_fish.tres",
+            "data/items/glassfin.tres",
+            "data/items/cloudfin.tres",
+            "data/items/tide_fiber.tres",
+            "tests/godot/test_automation_fishing.gd",
+            "tests/godot/automation_panel_draft_test.gd",
+            "tests/godot/capture_m7_automation_panel.gd",
+            "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
+        )
+        for relative_path in required:
+            with self.subTest(path=relative_path):
+                self.assertTrue((ROOT / relative_path).is_file())
+        workflow = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
+        self.assertIn("Run all eleven Godot test suites", workflow)
+        self.assertIn("automation_fishing", workflow)
+        self.assertIn("capture_m7_automation_panel.gd", workflow)
+        project = (ROOT / "project.godot").read_text(encoding="utf-8")
+        self.assertIn("automation_panel=", project)
+        automation_binding = next(
+            line for line in project.splitlines() if line.startswith("automation_panel=")
+        )
+        self.assertRegex(automation_binding, r'"physical_keycode":4194339(?:\D|$)')
+        milestone = (ROOT / "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("not parity claims", milestone)
+        self.assertIn("Automation and Fishing", milestone)
+
     def test_mobile_renderer_variant_is_isolated_setting(self) -> None:
         original = (ROOT / "project.godot").read_text(encoding="utf-8")
         compatibility = export_android.replace_renderer_setting(original, "compatibility")

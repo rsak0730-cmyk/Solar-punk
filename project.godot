@@ -40,6 +40,7 @@ camera_toggle={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycod
 build_mode={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":66)]}
 farm_panel={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":70)]}
 energy_panel={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":80)]}
+automation_panel={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":4194339)]}
 inventory={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":73)]}
 pause={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":4194305), Object(InputEventJoypadButton,"button_index":6)]}
 manual_save={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":4194336)]}

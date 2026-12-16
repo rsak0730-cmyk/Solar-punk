@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.transport_drone"
+display_name = "Transport Drone"
+description = "A powered collector that carries finite resources to an assigned Resource Depot."
+visual_kind = &"transport_drone"
+footprint = Vector2(1.5, 1.5)
+collision_height = 1.2
+maximum_surface_variation = 0.35
+snap_size = 0.5
+energy_role = &"consumer"
+task_range_m = 24.0
+connection_range_m = 12.0
+consumer_power_kw = 0.06
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 2}, {"item_id": &"solarworld.material.fiber_cord", "quantity": 1}, {"item_id": &"solarworld.material.conductive_coil", "quantity": 1}])

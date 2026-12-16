@@ -1,6 +1,6 @@
 # Current Project State
 
-Last updated: **2026-12-14**. M6 renewable-energy implementation is on branch `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`. The exact-head official workflow [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) passed on `e73a10a92d088548487a887263d5abc3ac3e1477`; the bounded M6 runtime, screenshot-review, and APK-validation gates are **passed**. This does not close broader parity or physical-device gates. Stop at M6; do not start M7.
+Last updated: **2026-12-14**. M7 Automation & Fishing integration is active on branch `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`; its M6 code baseline is commit `d4aa8ebc54c3ec87f4b632980a8691f1339502cf`. Local static project/Python/format/lint/whitespace and workflow YAML checks pass after the latest code edits. The historical M6 exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) validates only the old M6 head, not this M7 work. Godot import/runtime/tests, M7 screenshots and human review, APK export/verification, and exact-head CI are pending. M8/Phase 9 and unrelated work are out of scope.
 
 ## Evidence boundary
 
@@ -26,18 +26,27 @@ Last updated: **2026-12-14**. M6 renewable-energy implementation is on branch `a
 - The HUD adds live generation/consumption/storage/network/weather/device information and optional wireless-link visualization. The energy management panel shows the full visualization control within the captured viewport after the M6 layout correction.
 - New M6 suites cover environment, generation, storage, atomic/multi-consumer dispatch, relay connectivity, persistence/malformed restore, powered crafting and HUD state; all passed in the latest official run.
 
+## M7 Automation & Fishing implementation (active; runtime unverified)
+
+- Adds authored finite Fishing Spots with distinct deterministic location loot, manual interaction, stock regeneration, persisted stock/ordinal, and a powered Fishing Drone that delivers real catches to depots.
+- Adds transport drones that extract from existing finite resource nodes, apply item filters, carry bounded cargo, deliver through real inventory transactions, and save route/schedule/priority/phase/cargo. Power loss/pause preserves progress and cargo; invalid restore is preflight-rejected.
+- Adds Resource Depot storage and capacity/removal guards; an original powered Automated Sprinkler spends finite cistern water on only the nearest eligible crop; an F8/HUD Automation panel exposes route/schedule/task/storage status and per-device unsaved draft retention.
+- M1–M6 island snapshots without M7 payloads are covered for safe defaults. New locations, loot, IDs, devices, ranges, schedules, capacities, visuals, and sprinkler rules are provisional SolarWorld prototype content—not Solarpunk 1.4 parity claims.
+- `tests/godot/test_automation_fishing.gd`, its helper `tests/godot/automation_panel_draft_test.gd`, and `tests/godot/capture_m7_automation_panel.gd` are included in the updated static project contracts and official Godot workflow. The new runtime suite and desktop/compact captures have **not** run yet.
+
 ## Current validation status
 
 | Gate | Current status |
 |---|---|
-| Project validator and Python contracts | **PASS** — validator and all 26 Python tests. |
-| GDScript format/lint | **PASS** — 64 files unchanged by `gdformat --check`; `gdlint` reports no problems. |
-| Whitespace and resources | **PASS** — validator resolves project resources; `git diff --check`, trailing-whitespace scan, and relative Markdown-link scan pass. |
-| Godot 4.8 editor import and 120-frame main-scene smoke | **PASS** on exact branch head `e73a10a` in run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797). |
-| Godot regression suites | **PASS** — all ten suites, including the three M6 energy suites, passed in run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797). |
-| Rendered screenshots | **PASS / REVIEWED** — main scene, Farm panel, animal interaction, and M6 energy panel are in [`qa/screenshots/`](qa/screenshots/); the M6 panel now displays the network-visualization button without clipping. |
-| Android debug APK | **PASS** — run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) exported, verified structure/signature/package ID/ABI, and uploaded the 75,817,296-byte debug APK artifact. |
-| Physical Android, Compatibility renderer, AAB/release signing, touch/safe-area, performance/thermal/battery | **Open; not covered by the M6 CI gates.** |
+| Project validator and Python contracts | **PASS** — validator and all 27 Python tests after M7 changes. |
+| GDScript format/lint | **PASS** — 78 files unchanged by `gdformat --check`; `gdlint` reports no problems. |
+| Whitespace and resource/static contracts | **PASS** — validator resolves project resources; `git diff --check` passes. |
+| Godot 4.8 editor import and main-scene smoke | **Historical M6 PASS only** on old head `e73a10a`; no M7 import or smoke evidence. |
+| Godot regression suites | **Historical M6 PASS only** — ten suites at old head; M7 suite and full eleven-suite set are unrun. |
+| Rendered screenshots | **Historical M6 PASS / REVIEWED** at old head; M7 desktop/compact capture and human review are pending. |
+| Android debug APK | **Historical M6 PASS** at old head; no M7 export or verifier result. |
+| Exact-head official M7 CI | **Pending.** |
+| Physical Android, Compatibility renderer, AAB/release signing, touch/safe-area, performance/thermal/battery | **Open; not covered by current M7 static checks.** |
 | Feature parity | No feature row or roadmap phase is marked Complete. Current reference catalogues and platform scope remain open. |
 
 See [`MILESTONE_6_RENEWABLE_ENERGY.md`](MILESTONE_6_RENEWABLE_ENERGY.md), [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md), [`FEATURE_PARITY_TRACKER.md`](FEATURE_PARITY_TRACKER.md), [`BUILD_ENVIRONMENT.md`](BUILD_ENVIRONMENT.md), and [`NEXT_TASK.md`](NEXT_TASK.md).

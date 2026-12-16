@@ -50,8 +50,10 @@ var _build_button: Button
 var _craft_button: Button
 var _farm_button: Button
 var _energy_button: Button
+var _automation_button: Button
 var _farm_panel: PanelContainer
 var _energy_panel: EnergyManagementPanel
+var _automation_panel: AutomationManagementPanel
 var _farm_action_grid: GridContainer
 var _farm_status_label: Label
 var _farm_crop_option: OptionButton
@@ -212,6 +214,11 @@ func _build_interface() -> void:
 	_energy_button.custom_minimum_size = Vector2(72.0, 38.0)
 	_energy_button.pressed.connect(toggle_energy_panel)
 	controls.add_child(_energy_button)
+	_automation_button = Button.new()
+	_automation_button.text = "Auto"
+	_automation_button.tooltip_text = "Automation, fishing and depot management"
+	_automation_button.custom_minimum_size = Vector2(68.0, 38.0)
+	controls.add_child(_automation_button)
 	_status_label = Label.new()
 	_status_label.text = "Starting..."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -239,7 +246,7 @@ func _build_interface() -> void:
 	_performance_label = Label.new()
 	_performance_label.text = (
 		"WASD / joystick move · Shift sprint · Space jump · E / USE · "
-		+ "B build · F farm · P power · drag look · C camera · F5 save"
+		+ "B build · F farm · P power · F8 automation · drag look · C camera · F5 save"
 	)
 	_performance_label.add_theme_color_override("font_color", Color(0.88, 0.94, 0.9, 1.0))
 	_performance_label.add_theme_font_size_override("font_size", 13)
@@ -374,6 +381,7 @@ func _build_gameplay_panels(root: Control) -> void:
 	_craft_panel.visible = false
 	_build_farm_panel(root)
 	_build_energy_panel(root)
+	_build_automation_panel(root)
 
 
 func _build_farm_panel(root: Control) -> void:
@@ -477,8 +485,19 @@ func _build_energy_panel(root: Control) -> void:
 	root.add_child(_energy_panel)
 
 
+func _build_automation_panel(root: Control) -> void:
+	_automation_panel = AutomationManagementPanel.create_panel(root, _make_panel_style())
+	_automation_panel.close_requested.connect(_automation_panel.set_panel_open.bind(false))
+	_automation_panel.panel_toggled.connect(_on_automation_panel_toggled)
+	_automation_button.pressed.connect(_automation_panel.toggle_panel)
+
+
 func _on_energy_visualization_toggled(enabled: bool) -> void:
 	energy_visualization_toggled.emit(enabled)
+
+
+func _on_automation_panel_toggled(opened: bool) -> void:
+	_automation_button.text = "Auto ×" if opened else "Auto"
 
 
 func _add_farm_action(
@@ -554,6 +573,7 @@ func _layout_responsive_ui() -> void:
 				"craft": _craft_panel,
 				"farm": _farm_panel,
 				"energy": _energy_panel,
+				"automation": _automation_panel,
 				"farm_action_grid": _farm_action_grid,
 				"prompt": _prompt_panel,
 				"feedback": _feedback_label,
@@ -627,6 +647,24 @@ func update_energy_state(state: Dictionary) -> void:
 		_energy_panel.update_state(state)
 
 
+func update_automation_state(state: Dictionary) -> void:
+	if is_instance_valid(_automation_panel):
+		_automation_panel.update_state(state)
+
+
+func get_automation_panel() -> AutomationManagementPanel:
+	return _automation_panel if is_instance_valid(_automation_panel) else null
+
+
+func is_automation_panel_open() -> bool:
+	return is_instance_valid(_automation_panel) and _automation_panel.visible
+
+
+func toggle_automation_panel() -> void:
+	if is_instance_valid(_automation_panel):
+		_automation_panel.toggle_panel()
+
+
 func _set_farm_button_enabled(action_key: String, enabled: bool) -> void:
 	var button: Button = _farm_buttons.get(action_key) as Button
 	if is_instance_valid(button):
@@ -653,6 +691,7 @@ func show_farm_panel(enabled: bool) -> void:
 		_craft_panel.visible = false
 		_energy_panel.visible = false
 		_energy_button.text = "Power"
+		_automation_panel.set_panel_open(false)
 	farm_panel_toggled.emit(enabled)
 
 
@@ -670,6 +709,8 @@ func show_energy_panel(enabled: bool) -> void:
 		_build_panel.visible = false
 		_craft_panel.visible = false
 		_farm_panel.visible = false
+		_farm_button.text = "Farm"
+		_automation_panel.set_panel_open(false)
 	energy_panel_toggled.emit(enabled)
 
 
@@ -698,6 +739,7 @@ func show_build_panel(enabled: bool) -> void:
 			_farm_button.text = "Farm"
 			farm_panel_toggled.emit(false)
 		_craft_panel.visible = false
+		_automation_panel.set_panel_open(false)
 		_rebuild_building_buttons()
 		_dismantle_button.set_pressed_no_signal(false)
 		_selected_recipe_id = &""
@@ -746,6 +788,9 @@ func show_crafting_panel(station_id: StringName, recipes: Array[RecipeDefinition
 	_craft_confirm_button.disabled = true
 	_craft_panel.visible = true
 	_build_panel.visible = false
+	_energy_panel.visible = false
+	_energy_button.text = "Power"
+	_automation_panel.set_panel_open(false)
 	if is_instance_valid(_farm_panel) and _farm_panel.visible:
 		_farm_panel.visible = false
 		_farm_button.text = "Farm"
@@ -897,7 +942,12 @@ func _on_interaction_attempted(target: Object) -> void:
 	if not target is PlacedStructure:
 		return
 	var structure: PlacedStructure = target as PlacedStructure
-	if structure.definition != null and not str(structure.definition.workstation_id).is_empty():
+	if structure.definition == null:
+		return
+	if AutomationContract.get_device_kind(structure.definition) != &"":
+		_automation_panel.set_panel_open(true, structure.structure_id)
+		return
+	if not str(structure.definition.workstation_id).is_empty():
 		craft_station_requested.emit(structure.definition.workstation_id)
 
 

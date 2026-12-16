@@ -17,6 +17,9 @@ var _energy_output_kw: float = 0.0
 var _battery_charge_fraction: float = 0.0
 var _energy_indicator: MeshInstance3D
 var _battery_charge_bars: Array[MeshInstance3D] = []
+var _automation_drone_visual: Node3D
+var _automation_rotors: Array[Node3D] = []
+var _automation_active: bool = false
 
 
 func configure(
@@ -55,19 +58,34 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(_rotor_visual) or delta <= 0.0:
+	if not is_finite(delta) or delta <= 0.0:
 		return
-	var rotation_rate: float = clampf(_wind_speed_mps * 0.13, 0.0, 2.4)
-	_rotor_visual.rotate(Vector3.FORWARD, rotation_rate * delta)
+	if is_instance_valid(_rotor_visual):
+		var rotation_rate: float = clampf(_wind_speed_mps * 0.13, 0.0, 2.4)
+		_rotor_visual.rotate(Vector3.FORWARD, rotation_rate * delta)
+	if _automation_active:
+		for rotor in _automation_rotors:
+			if is_instance_valid(rotor):
+				rotor.rotate(Vector3.UP, 8.0 * delta)
 
 
 func is_interaction_available(_actor: Node) -> bool:
-	return not is_preview and definition != null and not str(definition.workstation_id).is_empty()
+	if is_preview or definition == null:
+		return false
+	return (
+		not str(definition.workstation_id).is_empty()
+		or AutomationContract.get_device_kind(definition) != &""
+	)
 
 
 func get_interaction_prompt(_actor: Node) -> String:
 	if not is_interaction_available(null):
 		return ""
+	var device_kind: StringName = AutomationContract.get_device_kind(definition)
+	if device_kind != &"":
+		if definition.energy_role == EnergyContract.ROLE_CONSUMER and not _energy_powered:
+			return "Manage %s · Needs power" % definition.display_name
+		return "Manage %s" % definition.display_name
 	if definition.energy_role == EnergyContract.ROLE_CONSUMER and not _energy_powered:
 		return "%s · Needs power" % definition.display_name
 	return "Use %s" % definition.display_name
@@ -90,9 +108,38 @@ func set_energy_state(state: Dictionary) -> void:
 	_update_energy_visuals()
 
 
+func set_automation_state(state: Dictionary) -> void:
+	_automation_active = bool(state.get("active", false)) and _energy_powered
+	if (
+		not _automation_active
+		and not bool(state.get("in_flight", false))
+		and is_instance_valid(_automation_drone_visual)
+	):
+		_automation_drone_visual.position = Vector3(0.0, 1.35, 0.0)
+
+
+func set_automation_flight_position(world_position: Vector3, active: bool) -> void:
+	if not is_instance_valid(_automation_drone_visual):
+		return
+	_automation_drone_visual.global_position = world_position
+	_automation_active = active and _energy_powered
+
+
 func perform_interaction(_actor: Node) -> Dictionary:
 	if not is_interaction_available(_actor):
-		return {"ok": false, "error": "This structure has no usable workstation."}
+		return {"ok": false, "error": "This structure has no usable interaction."}
+	var device_kind: StringName = AutomationContract.get_device_kind(definition)
+	if device_kind != &"":
+		return {
+			"ok": true,
+			"structure_id": structure_id,
+			"device_kind": device_kind,
+			"feedback":
+			(
+				"%s selected. Use the Automation panel to inspect or configure it."
+				% definition.display_name
+			),
+		}
 	if definition.energy_role == EnergyContract.ROLE_CONSUMER and not _energy_powered:
 		return {
 			"ok": false, "error": "This machine cannot operate without sufficient network power."
@@ -143,7 +190,121 @@ func _build_visuals() -> void:
 			_build_wireless_relay()
 		&"smart_workbench":
 			_build_smart_workbench()
+		&"resource_depot":
+			_build_resource_depot()
+		&"transport_drone":
+			_build_automation_drone(false)
+		&"fishing_drone":
+			_build_automation_drone(true)
+		&"automated_sprinkler":
+			_build_automated_sprinkler()
 	_refresh_preview_materials()
+
+
+func _build_resource_depot() -> void:
+	var width: float = definition.footprint.x
+	var depth: float = definition.footprint.y
+	_add_box(
+		"DepotCrate",
+		Vector3(width - 0.16, 0.82, depth - 0.16),
+		Vector3(0.0, 0.52, 0.0),
+		Color(0.45, 0.32, 0.20, 1.0)
+	)
+	for x_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			_add_box(
+				"DepotCorner%s%s" % [str(x_sign), str(z_sign)],
+				Vector3(0.11, 0.95, 0.11),
+				Vector3(x_sign * (width * 0.5 - 0.12), 0.52, z_sign * (depth * 0.5 - 0.12)),
+				Color(0.29, 0.22, 0.16, 1.0)
+			)
+	for shelf_index in range(3):
+		var shelf_y: float = 0.34 + float(shelf_index) * 0.20
+		_add_box(
+			"DepotFrontSlat%02d" % shelf_index,
+			Vector3(width - 0.24, 0.075, 0.07),
+			Vector3(0.0, shelf_y, -depth * 0.5 + 0.07),
+			Color(0.64, 0.49, 0.30, 1.0)
+		)
+	_add_box(
+		"DepotLid",
+		Vector3(width, 0.14, depth),
+		Vector3(0.0, 1.02, 0.0),
+		Color(0.36, 0.27, 0.18, 1.0)
+	)
+	_add_sphere(
+		"DepotReadyIndicator", 0.09, Vector3(0.0, 1.15, -depth * 0.42), Color(0.26, 0.79, 0.68, 1.0)
+	)
+	_add_collision_box(Vector3(width - 0.08, 0.96, depth - 0.08), Vector3(0.0, 0.52, 0.0))
+
+
+func _build_automation_drone(is_fishing_drone: bool) -> void:
+	_automation_drone_visual = Node3D.new()
+	_automation_drone_visual.name = (
+		"FishingDroneVisual" if is_fishing_drone else "TransportDroneVisual"
+	)
+	_automation_drone_visual.position = Vector3(0.0, 1.35, 0.0)
+	add_child(_automation_drone_visual)
+	var body_color: Color = (
+		Color(0.20, 0.62, 0.70, 1.0) if is_fishing_drone else Color(0.55, 0.68, 0.43, 1.0)
+	)
+	_add_sphere("DroneHull", 0.36, Vector3(0.0, 0.0, 0.0), body_color, _automation_drone_visual)
+	_add_box(
+		"DroneSensor",
+		Vector3(0.19, 0.09, 0.15),
+		Vector3(0.0, -0.02, -0.30),
+		Color(0.94, 0.78, 0.39, 1.0),
+		_automation_drone_visual
+	)
+	for x_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			var rotor_position := Vector3(x_sign * 0.48, 0.08, z_sign * 0.42)
+			var arm := _add_box(
+				"DroneArm%s%s" % [str(x_sign), str(z_sign)],
+				Vector3(0.62, 0.07, 0.08),
+				Vector3(x_sign * 0.25, 0.02, z_sign * 0.20),
+				Color(0.36, 0.43, 0.39, 1.0),
+				_automation_drone_visual
+			)
+			arm.rotation.y = 0.35 * x_sign * z_sign
+			var rotor := Node3D.new()
+			rotor.name = "DroneRotor%s%s" % [str(x_sign), str(z_sign)]
+			rotor.position = rotor_position
+			_automation_drone_visual.add_child(rotor)
+			_add_box(
+				"PropellerBlade",
+				Vector3(0.62, 0.035, 0.08),
+				Vector3.ZERO,
+				Color(0.82, 0.88, 0.75, 1.0),
+				rotor
+			)
+			_automation_rotors.append(rotor)
+	_energy_indicator = _add_energy_indicator(Vector3(0.0, 0.95, 0.0), self)
+	_add_collision_box(Vector3(0.7, 0.35, 0.7), Vector3(0.0, 0.20, 0.0))
+
+
+func _build_automated_sprinkler() -> void:
+	var width: float = definition.footprint.x
+	_add_cylinder(
+		"SprinklerBase", 0.18, width * 0.42, Vector3(0.0, 0.10, 0.0), Color(0.40, 0.34, 0.24, 1.0)
+	)
+	_add_cylinder(
+		"SprinklerStem", 0.92, 0.09, Vector3(0.0, 0.62, 0.0), Color(0.48, 0.63, 0.56, 1.0)
+	)
+	_add_cylinder(
+		"SprinklerHead", 0.13, 0.25, Vector3(0.0, 1.12, 0.0), Color(0.30, 0.64, 0.68, 1.0)
+	)
+	for arm_index in range(4):
+		var angle: float = TAU * float(arm_index) / 4.0
+		var arm := _add_box(
+			"SprayArm%02d" % arm_index,
+			Vector3(0.74, 0.055, 0.075),
+			Vector3(cos(angle) * 0.36, 1.11, sin(angle) * 0.36),
+			Color(0.26, 0.52, 0.57, 1.0)
+		)
+		arm.rotation.y = -angle
+	_energy_indicator = _add_energy_indicator(Vector3(0.0, 1.30, 0.0), self)
+	_add_collision_box(Vector3(0.42, 1.24, 0.42), Vector3(0.0, 0.62, 0.0))
 
 
 func _build_platform() -> void:

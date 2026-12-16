@@ -15,6 +15,7 @@ const VALID_ID_CHARACTERS: String = (
 @export_range(0.25, 2.0, 0.25) var snap_size: float = 0.5
 @export var workstation_id: StringName = &""
 @export var energy_role: StringName = EnergyContract.ROLE_NONE
+@export_range(0.0, 64.0, 0.5) var task_range_m: float = 0.0
 @export_range(0.0, 20.0, 0.05) var rated_output_kw: float = 0.0
 @export_range(0.0, 1.0, 0.01) var generator_efficiency: float = 0.0
 @export_range(0.0, 100.0, 0.1) var storage_capacity_kwh: float = 0.0
@@ -43,6 +44,10 @@ func is_valid() -> bool:
 				&"battery",
 				&"wireless_relay",
 				&"smart_workbench",
+				&"resource_depot",
+				&"transport_drone",
+				&"fishing_drone",
+				&"automated_sprinkler",
 			]
 		)
 		and is_finite(footprint.x)
@@ -62,6 +67,7 @@ func is_valid() -> bool:
 		and snap_size <= 2.0
 		and _workstation_id_is_valid()
 		and _energy_spec_is_valid()
+		and _automation_spec_is_valid()
 		and _costs_are_valid()
 	)
 
@@ -139,6 +145,19 @@ func _energy_spec_is_valid() -> bool:
 				and maximum_discharge_kw == 0.0
 			)
 	return false
+
+
+func _automation_spec_is_valid() -> bool:
+	if not is_finite(task_range_m) or task_range_m < 0.0 or task_range_m > 64.0:
+		return false
+	match visual_kind:
+		&"transport_drone", &"fishing_drone":
+			return task_range_m >= 4.0 and energy_role == EnergyContract.ROLE_CONSUMER
+		&"automated_sprinkler":
+			return task_range_m >= 1.0 and energy_role == EnergyContract.ROLE_CONSUMER
+		&"resource_depot":
+			return task_range_m == 0.0 and energy_role == EnergyContract.ROLE_NONE
+	return task_range_m == 0.0
 
 
 func _costs_are_valid() -> bool:

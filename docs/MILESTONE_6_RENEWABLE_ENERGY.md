@@ -1,6 +1,6 @@
 # Milestone 6 — Renewable Energy and Powered Workbench
 
-**Status (2026-12-14):** The bounded M6 implementation and its requested CI acceptance gates are **validated** on branch `arena/426bb461-solar-punk`. Exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) on `e73a10a92d088548487a887263d5abc3ac3e1477` passed project/static checks, official Godot 4.8 import, the 120-frame smoke, all ten Godot suites, rendered capture/review, Android debug APK export, and APK verification/upload. The APK artifact is 75,817,296 bytes. This is not source-complete Solarpunk parity or physical-device acceptance. The current branch is based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`. Stop at M6; do not start M7.
+**Historical M6 record (2026-12-14):** The bounded M6 implementation and its requested CI acceptance gates were **validated** on branch `arena/426bb461-solar-punk`. Exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) on `e73a10a92d088548487a887263d5abc3ac3e1477` passed project/static checks, official Godot 4.8 import, the 120-frame smoke, all ten Godot suites, rendered capture/review, Android debug APK export, and APK verification/upload. The APK artifact is 75,817,296 bytes. This is not source-complete Solarpunk parity or physical-device acceptance. The active branch has since advanced to M7 Automation & Fishing; this historical M6 handoff is superseded by [`NEXT_TASK.md`](NEXT_TASK.md) and does not validate M7.
 
 **Previous milestone evidence:** The M5 baseline's exact-head GitHub Actions run [49722818418](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49722818418) passed its seven Godot suites, rendered screenshot capture, Android debug APK export, and APK verification. Its three M5 screenshots were reviewed. This is historical M5 evidence, not the validation result for the M6 code.
 
@@ -50,11 +50,11 @@ The runtime ticks power at one-second intervals, caps per-frame simulation to fi
 | Data safety | Battery conservation and bounds; atomic workbench actions; malformed restore rejection without live-world mutation; legacy state compatibility. | **PASS —** authored M6 assertions passed in the official Godot suites; offline simulation and device suspend/resume remain untested. |
 | Product/device acceptance | Physical touch/safe-area usability, Mobile and Compatibility rendering, performance/thermal/battery profiling, complete reference catalogue, and release packaging. | **Open; not claimed by the headless/CI gates.** |
 
-The requested bounded M6 runtime, screenshot-review, and APK gates have passed. Keep the remaining source/device requirements explicit; a passing prototype milestone does not make broader feature-parity rows Complete. Stop after M6; do not start M7.
+The requested bounded M6 runtime, screenshot-review, and APK gates passed for the historical M6 head. Keep the remaining source/device requirements explicit; a passing prototype milestone does not make broader feature-parity rows Complete. The M6 stop boundary applied to that milestone handoff only; M7 is now active under its separate scope and pending gates.
 
 ## Current limitations / follow-up
 
 1. No local Godot executable is available; the official pinned workflow provides current engine/runtime evidence.
 2. Hydropower, cabled connectors, logic controls, enabled nearby-chest transfers/toggles, Smart Workbench range/placement previews, offline simulation, and source-complete device/output catalogues remain outside this validated slice or reference-pending.
 3. Physical Android install/touch/safe-area behavior, Compatibility-renderer builds/devices, release AAB/signing, and performance/thermal/battery profiling remain separate release gates.
-4. Any future changes to M6 code must rerun the pinned official workflow; update this evidence against the exact tested head. Stop here and do not start M7.
+4. Any future changes to M6 code must rerun the pinned official workflow; update M6 evidence against the exact tested head. The active M7 implementation and its separate validation status are documented in [`MILESTONE_7_AUTOMATION_AND_FISHING.md`](MILESTONE_7_AUTOMATION_AND_FISHING.md).

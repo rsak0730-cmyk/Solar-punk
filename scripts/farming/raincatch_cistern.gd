@@ -66,6 +66,19 @@ func reset_to_defaults() -> void:
 	regeneration_elapsed = 0.0
 
 
+func consume_automated_water(mark_state_changed: bool = true) -> Dictionary:
+	if water_units < 1:
+		return {
+			"ok": false,
+			"status": "no_water",
+			"error": "The cistern has no water for automated irrigation."
+		}
+	water_units -= 1
+	if mark_state_changed and is_instance_valid(_island):
+		_island.mark_runtime_state_changed()
+	return {"ok": true, "remaining": water_units}
+
+
 func draw_water(inventory: InventorySystem, requested_units: int = 1) -> Dictionary:
 	if inventory == null or not is_instance_valid(inventory):
 		return _failure("A valid inventory is required to collect water.")

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildingDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+building_id = &"solarworld.building.resource_depot"
+display_name = "Resource Depot"
+description = "A persistent 24-slot store for resources delivered by autonomous devices."
+visual_kind = &"resource_depot"
+footprint = Vector2(1.8, 1.5)
+collision_height = 1.3
+maximum_surface_variation = 0.35
+snap_size = 0.5
+costs = Array[Dictionary]([{"item_id": &"solarworld.material.timber_plank", "quantity": 3}, {"item_id": &"solarworld.material.stone", "quantity": 2}])

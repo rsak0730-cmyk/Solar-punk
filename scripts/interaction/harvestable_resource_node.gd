@@ -102,6 +102,73 @@ func perform_interaction(actor: Node) -> Dictionary:
 	}
 
 
+func extract_to_inventory(
+	inventory: InventorySystem,
+	item_filter_id: StringName = &"",
+	maximum_quantity: int = 999,
+	mark_state_changed: bool = true
+) -> Dictionary:
+	if (
+		inventory == null
+		or not is_instance_valid(inventory)
+		or definition == null
+		or remaining_uses <= 0
+		or maximum_quantity < 1
+	):
+		return {"ok": false, "status": "source_empty", "error": "No extractable resource remains."}
+	if item_filter_id != &"" and item_filter_id != definition.item_id:
+		return {
+			"ok": false,
+			"status": "filter_mismatch",
+			"error": "The source does not match this item filter."
+		}
+	var quantity: int = definition.quantity_per_harvest
+	if quantity > maximum_quantity:
+		return {
+			"ok": false,
+			"status": "cargo_full",
+			"error": "One resource yield exceeds the remaining cargo capacity."
+		}
+	var source_check: Dictionary = inventory.transact(
+		[], [{"item_id": definition.item_id, "quantity": quantity}], true
+	)
+	if not bool(source_check.get("ok", false)):
+		return {
+			"ok": false,
+			"status": "cargo_full",
+			"error": "Drone cargo cannot hold this resource yield."
+		}
+	var island: IslandScene = _find_island_scene()
+	if island == null:
+		return {
+			"ok": false,
+			"status": "source_unavailable",
+			"error": "The resource is not attached to a persistent island."
+		}
+	remaining_uses -= 1
+	_apply_depletion_visual()
+	var committed: Dictionary = inventory.transact(
+		[], [{"item_id": definition.item_id, "quantity": quantity}]
+	)
+	if not bool(committed.get("ok", false)):
+		remaining_uses += 1
+		_apply_depletion_visual()
+		return {
+			"ok": false,
+			"status": "cargo_full",
+			"error": "Drone cargo changed before extraction committed."
+		}
+	if mark_state_changed:
+		island.mark_runtime_state_changed()
+	return {
+		"ok": true,
+		"node_id": str(stable_id),
+		"item_id": str(definition.item_id),
+		"quantity": quantity,
+		"remaining_uses": remaining_uses,
+	}
+
+
 func reset_to_initial_state() -> void:
 	if definition == null:
 		return

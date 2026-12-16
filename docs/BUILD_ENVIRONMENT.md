@@ -23,9 +23,9 @@ The project maintains debug APK and release-format AAB presets using the Android
 
 ## Validation workflow
 
-`.github/workflows/m5-validation.yml` is the pinned CI route when a local Godot/editor/template/Android toolchain is unavailable. It installs static tooling, runs the project validator and Python contracts, imports with official Godot 4.8-stable, smoke-tests the main scene for 120 frames, runs all ten Godot suites, and attempts rendered screenshot capture under Xvfb. It also exports the ARM64 debug APK and verifies package ID, signature and ABI. Screenshot capture is best-effort and its artifact must be reviewed; a headless pass is not visual evidence.
+`.github/workflows/m5-validation.yml` is the pinned CI route when a local Godot/editor/template/Android toolchain is unavailable. It installs static tooling, runs the project validator and Python contracts, imports with official Godot 4.8-stable, smoke-tests the main scene for 120 frames, runs all eleven Godot suites (including M7 automation/fishing), and attempts M5/M6/M7 rendered screenshot capture under Xvfb. The M7 harness captures desktop and compact Automation-panel states when rendering is available. It also exports the ARM64 debug APK and verifies package ID, signature and ABI. Screenshot capture is best-effort and its artifact must be reviewed; a headless pass is not visual evidence. The current M7 runtime/screenshot/APK gates remain pending until an exact-head official workflow run succeeds and captures are reviewed.
 
-The ten Godot suites are:
+The eleven Godot suites are:
 
 1. `building_crafting`
 2. `farming_animals`
@@ -37,14 +37,15 @@ The ten Godot suites are:
 8. `energy_systems`
 9. `energy_dispatch`
 10. `energy_management_panel`
+11. `automation_fishing`
 
-A separate visual capture script creates `m6-energy-panel.png` using the live energy runtime. Review the exact-current-head main/Farm/animal/energy captures before describing rendered layout. The optional workflow-dispatch `publish_screenshot` input can publish reviewed PNGs to `docs/qa/screenshots/` on the current Arena branch.
+Separate visual capture scripts create the M6 energy panel and live M7 Automation panel at desktop and compact sizes. Review exact-head main/Farm/animal/energy/automation captures before describing rendered layout. The optional workflow-dispatch `publish_screenshot` input can publish all captured/reviewed PNGs to `docs/qa/screenshots/` on the current Arena branch.
 
 ### Recorded evidence
 
 - M5 exact-head run [49722818418](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49722818418) passed the original seven Godot suites, screenshot capture and Android debug APK export/verification. The resulting APK artifact was 75,477,965 bytes (artifact 16965111194); three 1280×720 M5 screenshots were reviewed. An earlier job attempt failed during Gradle Kotlin-plugin resolution; rerunning the failed job passed.
-- This result applies only to the earlier M5 baseline commit `78e882fe6ba2cd20c037651d069f94ed00c50fe8`. The M6 changes on the current branch need their own official workflow pass, energy screenshot review and APK verification.
-- No local Godot executable or export templates are available in the current sandbox. The pinned workflow downloads/verifies official Godot and Android dependencies on its runner; the M5 CI pass proves that route worked at that M5 head, not that current M6 code passes.
+- This M5 result applies only to the earlier baseline commit `78e882fe6ba2cd20c037651d069f94ed00c50fe8`; M6 separately passed its exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797). Neither historical run validates current M7.
+- No local Godot executable or export templates are available in the current sandbox. The pinned workflow downloads/verifies official Godot and Android dependencies on its runner. M7 requires a new exact-head workflow run, M7 capture/review and APK verification.
 - No physical Android device or emulator is evidenced. Physical touch/safe-area behavior, Mobile/Compatibility device coverage, thermal/performance/battery profiling and release AAB signing are separate gates.
 
 ## Renderer variants and local commands
@@ -73,6 +74,6 @@ With an official Godot executable and matching templates, import and run the mai
 
 ## Current sandbox and remaining acceptance
 
-The current coding sandbox has Python, Git and GitHub CLI, but no local `godot`/`godot4`, export templates, Android SDK/JDK/NDK, emulator or physical Android device. Do not attempt to substitute a source-built/custom binary for official Godot release evidence. The GitHub Actions runner is the approved current M6 route.
+The current coding sandbox has Python, Git and GitHub CLI, but no local `godot`/`godot4`, export templates, Android SDK/JDK/NDK, emulator or physical Android device. Do not attempt to substitute a source-built/custom binary for official Godot release evidence. The GitHub Actions runner is the approved M7 engine/export validation route.
 
-Blender, Material Maker, Krita, FFmpeg and optional Sculta are not yet selected for authored asset production. Current visuals use original project-created assets; pin those tools and record provenance before adding external art/audio. `.gitattributes` anticipates Git LFS for future large source assets, but LFS is not required by the present M6 implementation.
+Blender, Material Maker, Krita, FFmpeg and optional Sculta are not yet selected for authored asset production. Current visuals use original project-created assets; pin those tools and record provenance before adding external art/audio. `.gitattributes` anticipates Git LFS for future large source assets, but LFS is not required by the current M7 prototype.

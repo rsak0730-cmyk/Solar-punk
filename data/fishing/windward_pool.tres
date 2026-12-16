@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FishingLocationDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/fishing/fishing_location_definition.gd" id="1_definition"]
+
+[resource]
+script = ExtResource("1_definition")
+location_id = &"solarworld.fishing_location.windward_pool"
+display_name = "Windward Pool"
+local_position = Vector2(8.0, -8.0)
+stock_capacity = 5
+initial_stock = 5
+seconds_per_regenerated_catch = 60.0
+interaction_range_m = 4.5
+loot_table = Array[Dictionary]([{"item_id": &"solarworld.aquatic_item.cloudfin", "quantity": 1, "weight": 8}, {"item_id": &"solarworld.aquatic_item.glassfin", "quantity": 1, "weight": 1}, {"item_id": &"solarworld.material.tide_fiber", "quantity": 1, "weight": 3}])

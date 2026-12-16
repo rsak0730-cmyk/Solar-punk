@@ -69,6 +69,7 @@ def validate_project(root: Path = ROOT) -> list[str]:
         "pause",
         "manual_save",
         "energy_panel",
+        "automation_panel",
     }
     missing_actions = required_actions.difference(project["input"] if project.has_section("input") else set())
     if missing_actions:
@@ -144,6 +145,17 @@ def validate_project(root: Path = ROOT) -> list[str]:
         "scripts/ui/foundation_hud_layout.gd",
         "scripts/ui/foundation_hud_status.gd",
         "scripts/core/runtime_value_validator.gd",
+        "scripts/automation/automation_contract.gd",
+        "scripts/automation/automation_persistence_validator.gd",
+        "scripts/automation/automation_state_presenter.gd",
+        "scripts/automation/automation_storage.gd",
+        "scripts/automation/island_automation_runtime.gd",
+        "scripts/fishing/fishing_catalog.gd",
+        "scripts/fishing/fishing_location_definition.gd",
+        "scripts/fishing/fishing_spot.gd",
+        "scripts/fishing/island_fishing_runtime.gd",
+        "scripts/ui/automation_management_panel.gd",
+        "scripts/world/island_feature_services.gd",
         "data/buildings/timber_platform.tres",
         "data/buildings/reed_screen.tres",
         "data/buildings/woven_canopy.tres",
@@ -159,11 +171,25 @@ def validate_project(root: Path = ROOT) -> list[str]:
         "data/recipes/timber_plank.tres",
         "data/items/fiber_cord.tres",
         "data/items/timber_plank.tres",
+        "data/items/sunscale_fish.tres",
+        "data/items/glassfin.tres",
+        "data/items/cloudfin.tres",
+        "data/items/tide_fiber.tres",
+        "data/buildings/resource_depot.tres",
+        "data/buildings/transport_drone.tres",
+        "data/buildings/fishing_drone.tres",
+        "data/buildings/automated_sprinkler.tres",
+        "data/fishing/sunwell_pool.tres",
+        "data/fishing/windward_pool.tres",
         "tests/godot/test_building_crafting.gd",
         "tests/godot/test_energy_systems.gd",
         "tests/godot/test_energy_dispatch.gd",
         "tests/godot/test_energy_management_panel.gd",
         "tests/godot/capture_m6_energy_panel.gd",
+        "tests/godot/test_automation_fishing.gd",
+        "tests/godot/automation_panel_draft_test.gd",
+        "tests/godot/capture_m7_automation_panel.gd",
+        "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
         ".github/workflows/m5-validation.yml",
         "docs/MILESTONE_6_RENEWABLE_ENERGY.md",
         "scenes/world/world_manager.tscn",
@@ -191,7 +217,12 @@ def validate_project(root: Path = ROOT) -> list[str]:
     workflow_path = root / ".github/workflows/m5-validation.yml"
     if workflow_path.is_file():
         workflow_text = workflow_path.read_text(encoding="utf-8")
-        for suite in ("energy_systems", "energy_dispatch", "energy_management_panel"):
+        for suite in (
+            "energy_systems",
+            "energy_dispatch",
+            "energy_management_panel",
+            "automation_fishing",
+        ):
             if suite not in workflow_text:
                 errors.append(f"Official validation workflow is missing the {suite} Godot suite")
     return errors

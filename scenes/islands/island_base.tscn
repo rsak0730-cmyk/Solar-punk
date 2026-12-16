@@ -13,6 +13,8 @@ script = ExtResource("1_island")
 
 [node name="ResourceNodes" type="Node3D" parent="."]
 
+[node name="FishingSpots" type="Node3D" parent="."]
+
 [node name="ResourcePickups" type="Node3D" parent="."]
 
 [node name="PlacedStructures" type="Node3D" parent="."]

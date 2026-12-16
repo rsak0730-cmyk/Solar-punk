@@ -17,6 +17,10 @@ func load_default_definitions() -> bool:
 				"res://data/buildings/battery.tres",
 				"res://data/buildings/wireless_relay.tres",
 				"res://data/buildings/smart_workbench.tres",
+				"res://data/buildings/resource_depot.tres",
+				"res://data/buildings/transport_drone.tres",
+				"res://data/buildings/fishing_drone.tres",
+				"res://data/buildings/automated_sprinkler.tres",
 			]
 		)
 	)
