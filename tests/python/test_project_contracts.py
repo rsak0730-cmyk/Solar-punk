@@ -85,6 +85,7 @@ class ProjectContractTests(unittest.TestCase):
             "tests/godot/automation_panel_draft_test.gd",
             "tests/godot/automation_priority_test.gd",
             "tests/godot/capture_m7_automation_panel.gd",
+            "tools/ci/run_with_diagnostics.sh",
             "tools/ci/test_android_emulator.sh",
             "tools/ci/verify_android_aab.sh",
             "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
@@ -115,6 +116,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("target: google_apis_playstore", workflow)
         self.assertIn("Export and verify the isolated Compatibility renderer APK", workflow)
         self.assertIn("verify_android_aab.sh", workflow)
+        self.assertIn("run_with_diagnostics.sh", workflow)
         self.assertIn("solarworld-ci-temporary-release.jks", workflow)
         versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
         self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)
@@ -132,6 +134,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("slot_01.json", emulator_test)
         exporter = (ROOT / "tools/export_android.py").read_text(encoding="utf-8")
         self.assertIn('"--abi", choices=SUPPORTED_ABIS', exporter)
+        self.assertIn('"--editor"', exporter)
         self.assertIn("--abi x86_64", workflow)
 
     def test_android_abi_override_is_isolated_to_the_temporary_presets(self) -> None:

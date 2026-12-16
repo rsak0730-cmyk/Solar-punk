@@ -103,6 +103,23 @@ def export_android(renderer: str, configuration: str, abi: str, godot: str) -> i
         except OSError as error:
             print(f"Could not prepare temporary project copy: {error}", file=sys.stderr)
             return 2
+        import_command = [
+            godot,
+            "--headless",
+            "--editor",
+            "--path",
+            str(variant_root),
+            "--quit",
+        ]
+        print(f"Importing the isolated {renderer} Android project for {abi}...")
+        import_result = subprocess.run(import_command, cwd=variant_root, check=False)
+        if import_result.returncode != 0:
+            print(
+                f"Godot project import failed with exit code {import_result.returncode}.",
+                file=sys.stderr,
+            )
+            return import_result.returncode
+
         suffix = "apk" if configuration == "debug" else "aab"
         abi_suffix = "" if abi == DEFAULT_ABI else f"-{abi}"
         temporary_output = (

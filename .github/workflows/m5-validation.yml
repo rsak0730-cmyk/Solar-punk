@@ -408,29 +408,36 @@ jobs:
       - name: Export and verify the isolated Compatibility renderer APK
         run: |
           set -euo pipefail
-          python3 tools/export_android.py \
-            --renderer compatibility \
-            --configuration debug \
-            --godot "$GODOT_BIN"
-          bash tools/ci/verify_android_apk.sh build/android/solarworld-compatibility-debug.apk
+          bash tools/ci/run_with_diagnostics.sh compatibility-arm64-export \
+            python3 tools/export_android.py \
+              --renderer compatibility \
+              --configuration debug \
+              --godot "$GODOT_BIN"
+          bash tools/ci/run_with_diagnostics.sh compatibility-arm64-verification \
+            bash tools/ci/verify_android_apk.sh \
+              build/android/solarworld-compatibility-debug.apk
 
       - name: Export and verify x86_64 QA APKs for the hosted emulator
         run: |
           set -euo pipefail
-          python3 tools/export_android.py \
-            --renderer mobile \
-            --configuration debug \
-            --abi x86_64 \
-            --godot "$GODOT_BIN"
-          bash tools/ci/verify_android_apk.sh \
-            build/android/solarworld-mobile-x86_64-debug.apk x86_64
-          python3 tools/export_android.py \
-            --renderer compatibility \
-            --configuration debug \
-            --abi x86_64 \
-            --godot "$GODOT_BIN"
-          bash tools/ci/verify_android_apk.sh \
-            build/android/solarworld-compatibility-x86_64-debug.apk x86_64
+          bash tools/ci/run_with_diagnostics.sh mobile-x86-export \
+            python3 tools/export_android.py \
+              --renderer mobile \
+              --configuration debug \
+              --abi x86_64 \
+              --godot "$GODOT_BIN"
+          bash tools/ci/run_with_diagnostics.sh mobile-x86-verification \
+            bash tools/ci/verify_android_apk.sh \
+              build/android/solarworld-mobile-x86_64-debug.apk x86_64
+          bash tools/ci/run_with_diagnostics.sh compatibility-x86-export \
+            python3 tools/export_android.py \
+              --renderer compatibility \
+              --configuration debug \
+              --abi x86_64 \
+              --godot "$GODOT_BIN"
+          bash tools/ci/run_with_diagnostics.sh compatibility-x86-verification \
+            bash tools/ci/verify_android_apk.sh \
+              build/android/solarworld-compatibility-x86_64-debug.apk x86_64
 
       - name: Download and checksum the pinned Android App Bundle validator
         run: |
@@ -460,11 +467,14 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$key_alias"
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$keystore_password"
-          python3 tools/export_android.py \
-            --renderer mobile \
-            --configuration release \
-            --godot "$GODOT_BIN"
-          bash tools/ci/verify_android_aab.sh build/android/solarworld-mobile-release.aab
+          bash tools/ci/run_with_diagnostics.sh release-aab-export \
+            python3 tools/export_android.py \
+              --renderer mobile \
+              --configuration release \
+              --godot "$GODOT_BIN"
+          bash tools/ci/run_with_diagnostics.sh release-aab-verification \
+            bash tools/ci/verify_android_aab.sh \
+              build/android/solarworld-mobile-release.aab
 
       - name: Enable KVM permissions when exposed by the hosted runner
         run: |
@@ -493,4 +503,6 @@ jobs:
           emulator-boot-timeout: 600
           disable-linux-hw-accel: auto
           enable-hw-keyboard: true
-          script: bash tools/ci/test_android_emulator.sh
+          script: >-
+            bash tools/ci/run_with_diagnostics.sh android-emulator-runtime
+            bash tools/ci/test_android_emulator.sh
