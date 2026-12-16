@@ -18,7 +18,7 @@ The original Phase 0 audit itself was documentation-only. Keep any future depend
 
 ## Phase 1 — Unblock and pass the existing Godot/Android gate
 
-**This phase is required before the optional Terrain3D spike or any full Android/device acceptance claim.** M5's separate official CI APK/export pass proves the automated build route, not physical-device support. Use Godot `4.8-stable` and matching templates plus the pinned Android toolchain: Java 17, Android Build Tools 36.1.0, target API 36, Mobile minimum API 24, Compatibility minimum API 21, ARM64 and Android NDK 29.0.14206865 (see `tools/versions.env`).
+**This phase is required before the optional Terrain3D spike or any full Android/device acceptance claim.** M5's separate official CI APK/export pass proves the automated build route, not physical-device support. Use Godot `4.8-stable` and matching templates plus the pinned Android toolchain: Java 17, Android Build Tools 36.1.0, target API 36, minimum API 24 for both renderers (the Godot 4.8 Android library rejects a lower min SDK), ARM64 and Android NDK 29.0.14206865 (see `tools/versions.env`).
 
 Run and record:
 
@@ -27,7 +27,7 @@ Run and record:
 3. All existing GDScript tests documented in `docs/PHASE_1_VALIDATION_REPORT.md`.
 4. Existing static project/Python/GDScript checks, recording their scope separately from engine tests.
 5. Debug ARM64 APK exports for Mobile and Compatibility using the repository's `tools/export_android.py` wrapper and matching export templates.
-6. Install and smoke-test both APKs on real Android devices; test touch/graphics startup, native plugin loading if/when one is approved, save/load, thermal/memory behavior and crashes. Use the Compatibility preset's minimum API only where required by that build.
+6. Install and smoke-test both APKs on real Android devices; test touch/graphics startup, native plugin loading if/when one is approved, save/load, thermal/memory behavior and crashes. Treat API 24 as the minimum for both renderer exports unless a future Godot library version explicitly supports a lower API.
 7. Record every pass/fail/blocker, command/tool version, device/OS/GPU, renderer and APK hash in a separate Phase 1 report. APK creation alone is not a device compatibility pass.
 
 **Gate:** Phase 1 passes only when the required official-engine checks and Android device validations are complete and documented. If any required test is blocked or fails, keep the release/device gate blocked and defer the Terrain3D spike. Do not promote features to Complete from static checks or from M2/M3 headless tests alone.

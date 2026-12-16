@@ -30,7 +30,7 @@ This is source-backed at a high level, **not an exhaustive or behavior-complete 
 | Release order | Offline single-player first. No online account, service, or networking dependency for normal first-release play. Multiplayer is a later phase, after single-player gates pass. |
 | Content/IP | Implement behavior independently. Do not copy proprietary source, models, textures, animation, sounds, maps, branded UI or authored layouts. Maintain provenance/license records for every external asset. |
 
-Current baseline pins live in [`tools/versions.env`](../tools/versions.env). Android export settings are in [`export_presets.cfg`](../export_presets.cfg). The Mobile preset targets API 36/minimum API 24; the isolated Compatibility export path lowers minimum API to 21. This configuration is not evidence of a successful export or tested support range.
+Current baseline pins live in [`tools/versions.env`](../tools/versions.env). Android export settings are in [`export_presets.cfg`](../export_presets.cfg). Both the Mobile and isolated Compatibility exports target API 36/minimum API 24; Godot 4.8 rejects min API 21 because its Android library requires API 24. This configuration is not evidence of a successful export or tested support range.
 
 ## 3. System architecture and ownership
 

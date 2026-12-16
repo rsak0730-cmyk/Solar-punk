@@ -11,7 +11,7 @@
 | Area | Current implementation |
 |---|---|
 | Project baseline | Godot 4.8-stable / feature baseline 4.8, Mobile renderer selected in `project.godot`, landscape window defaults, offline-oriented Android ARM64 APK and AAB presets, application ID `com.solarworld.game`, original SVG icon, project folders for future systems. |
-| Renderer variants | Mobile remains the working-tree default. `tools/export_android.py` exports Compatibility from an isolated temporary copy with `gl_compatibility` and min API 21; the Mobile preset remains min API 24. There is no renderer runtime toggle. |
+| Renderer variants | Mobile remains the working-tree default. `tools/export_android.py` exports Compatibility from an isolated temporary copy with `gl_compatibility`; both renderers retain min API 24 because Godot 4.8 rejects a lower Android min SDK. There is no renderer runtime toggle. |
 | Input foundation | InputMap actions cover keyboard and gamepad movement/actions. A touch virtual joystick drives the same actions; a separate right-side drag area emits camera-look input; touch action buttons use those shared actions. |
 | Player/camera | A small CharacterBody3D test rig implements walk, sprint, jump, gravity, camera-relative movement, and an interaction interface hook. CameraManager supports first/third person, smooth transforms, orbit/look controls, third-person physics-ray collision avoidance, and a camera-relative interaction ray. |
 | Graphics quality | Manual Low / Medium / High and Adaptive modes; initial 3-second frame-time assessment after a short warm-up; p90-based profile selection; rolling p90 checks, cooldown and asymmetric thresholds; profile persistence. Profiles adjust 3D viewport scale/MSAA and opt-in shadow, particle, foliage, and fog nodes. The manager reports runtime renderer/driver, GPU adapter and texture-compression support, OS/CPU/screen and OS memory information when the platform exposes it. |
@@ -35,7 +35,7 @@ Environment and repository were inspected before the original M1 implementation.
 | Check | Result |
 |---|---|
 | `python3 tools/validate_project.py` | Passed. Checks project/export configuration, resource paths, and required milestone files only. |
-| `python3 -m unittest discover -s tests/python -v` | Passed: 7 tests covering project contracts and isolated renderer-setting transformations, including the Compatibility min-SDK variant. |
+| `python3 -m unittest discover -s tests/python -v` | Passed: 7 tests covering project contracts and isolated renderer-setting transformations. They did not establish a lower Compatibility min SDK; official Godot 4.8 export validation confirms the API 24 floor. |
 | `gdformat --check scripts tests/godot` (gdtoolkit 4.8.0, installed in a temporary sandbox venv) | Passed. Parser accepted all ten GDScript files; this is not the Godot 4.8 engine compiler. |
 | `gdlint scripts tests/godot` | Passed with repository `gdlintrc` (guard-heavy save validation permits more than the default six return paths). |
 | `godot --headless --path . -s res://tests/godot/test_save_manager.gd` and `test_graphics_quality_manager.gd` | Not run: Godot executable is absent. Scripts cover save round-trip, backup recovery, migration, invalid inputs, profile selection, render-scale application and Adaptive startup. |

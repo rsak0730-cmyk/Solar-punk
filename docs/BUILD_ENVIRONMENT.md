@@ -55,7 +55,7 @@ Separate visual capture scripts create the M6 energy panel and live M7 Automatio
 
 ## Renderer variants and local commands
 
-Godot renderer selection is a project-wide build setting, not a runtime toggle. The checked-in project selects Mobile. `tools/export_android.py` creates a temporary Compatibility project copy, selects `gl_compatibility`, and lowers the min SDK to 21; the checked-in project/presets remain on Mobile/API 24. Outputs are written under ignored `build/android/`.
+Godot renderer selection is a project-wide build setting, not a runtime toggle. The checked-in project selects Mobile. `tools/export_android.py` creates a temporary Compatibility project copy and selects `gl_compatibility`; both renderer builds keep the Godot 4.8 minimum API 24 because the engine export library rejects a lower min SDK. Renderer and ABI variants are isolated in the temporary copy. Outputs are written under ignored `build/android/`.
 
 With the pinned editor, matching templates, SDK/JDK/NDK and CMake installed:
 

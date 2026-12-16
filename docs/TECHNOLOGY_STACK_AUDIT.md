@@ -30,7 +30,7 @@ Compatibility statements are deliberately separated:
 | Engine and templates | Godot `4.8-stable`; project feature `4.8`; templates must match `4.8-stable` |
 | Renderer | Godot Mobile primary; Compatibility (`gl_compatibility`) alternative; renderer is selected per build, not switched dynamically |
 | Android ABI | `arm64-v8a` |
-| Android minimum/target | API 24 for Mobile; API 21 for Compatibility; target API 36 |
+| Android minimum/target | API 24 for both Mobile and Compatibility; target API 36 (Godot 4.8 Android library floor) |
 | Build toolchain pins | Build Tools 36.0.0; Java/JDK 17; Android NDK is not pinned in the repository |
 | Validation state | Official Godot executable/templates, JDK, Android SDK/ADB, emulator/device were unavailable in the initial Phase 1 attempt. A later custom source build supplied limited headless tests (see `BUILD_ENVIRONMENT.md`); no official Android export or device test passed. |
 

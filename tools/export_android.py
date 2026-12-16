@@ -35,14 +35,6 @@ def replace_renderer_setting(project_text: str, renderer: str) -> str:
     return updated_text
 
 
-def replace_compatibility_min_sdk(preset_text: str) -> str:
-    pattern = re.compile(r'(?m)^gradle_build/min_sdk="24"$')
-    updated_text, replacements = pattern.subn('gradle_build/min_sdk="21"', preset_text)
-    if replacements != 2:
-        raise ValueError(f"Expected two Android min-SDK settings, found {replacements}")
-    return updated_text
-
-
 def replace_android_architecture(preset_text: str, abi: str) -> str:
     if abi not in SUPPORTED_ABIS:
         raise ValueError(f"Unsupported Android ABI: {abi}")
@@ -86,8 +78,6 @@ def export_android(renderer: str, configuration: str, abi: str, godot: str) -> i
         preset_text = source_presets.read_text(encoding="utf-8")
         variant_text = replace_renderer_setting(source_text, renderer)
         variant_preset_text = replace_android_architecture(preset_text, abi)
-        if renderer == "compatibility":
-            variant_preset_text = replace_compatibility_min_sdk(variant_preset_text)
     except (OSError, ValueError) as error:
         print(f"Could not prepare renderer variant: {error}", file=sys.stderr)
         return 2

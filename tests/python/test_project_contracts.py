@@ -146,6 +146,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("architectures/arm64-v8a=true", original)
         with self.assertRaises(ValueError):
             export_android.replace_android_architecture(original, "armeabi-v7a")
+        with self.assertRaises(ValueError):
+            export_android.replace_android_architecture("[preset.0.options]\n", "x86_64")
 
     def test_mobile_renderer_variant_is_isolated_setting(self) -> None:
         original = (ROOT / "project.godot").read_text(encoding="utf-8")
@@ -159,19 +161,17 @@ class ProjectContractTests(unittest.TestCase):
         mobile = export_android.replace_renderer_setting(original, "mobile")
         self.assertIn('renderer/rendering_method="mobile"', mobile)
 
-    def test_compatibility_variant_lowers_minimum_android_api(self) -> None:
+    def test_compatibility_export_preserves_godot_minimum_android_api(self) -> None:
         presets = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
-        compatibility_presets = export_android.replace_compatibility_min_sdk(presets)
-        self.assertIn('gradle_build/min_sdk="21"', compatibility_presets)
-        self.assertIn('gradle_build/min_sdk="24"', presets)
+        compatibility_presets = export_android.replace_android_architecture(
+            presets, "arm64-v8a"
+        )
+        self.assertEqual(presets.count('gradle_build/min_sdk="24"'), 2)
+        self.assertEqual(compatibility_presets.count('gradle_build/min_sdk="24"'), 2)
 
     def test_renderer_replacement_requires_one_setting(self) -> None:
         with self.assertRaises(ValueError):
             export_android.replace_renderer_setting("[rendering]\n", "compatibility")
-
-    def test_compatibility_minimum_replacement_requires_both_presets(self) -> None:
-        with self.assertRaises(ValueError):
-            export_android.replace_compatibility_min_sdk("[preset.0.options]\n")
 
     def test_unrecognized_renderer_is_rejected(self) -> None:
         with self.assertRaises(ValueError):

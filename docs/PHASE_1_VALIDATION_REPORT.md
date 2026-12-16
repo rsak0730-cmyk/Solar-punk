@@ -53,7 +53,7 @@ Static configuration matches the repository's declared baseline:
 | Godot editor / templates | `4.8-stable` / `4.8-stable` |
 | Android ABI | `arm64-v8a` |
 | Mobile minimum API | 24 |
-| Compatibility minimum API | 21 (applied by the isolated Compatibility export script) |
+| Compatibility minimum API | 24 (Godot 4.8 export validation rejects API 21 because the Android library requires API 24) |
 | Target API | 36 |
 | Android Build Tools | 36.0.0 |
 | Java/JDK | 17 |
