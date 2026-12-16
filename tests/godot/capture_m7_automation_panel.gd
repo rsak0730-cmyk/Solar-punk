@@ -188,13 +188,21 @@ func _place_structure(
 func _panel_fits_viewport(panel: Control) -> bool:
 	var rect: Rect2 = panel.get_global_rect()
 	var viewport_size: Vector2 = root.get_viewport().get_visible_rect().size
-	return (
+	var fits: bool = (
 		panel.visible
 		and rect.position.x >= -0.5
 		and rect.position.y >= -0.5
 		and rect.end.x <= viewport_size.x + 0.5
 		and rect.end.y <= viewport_size.y + 0.5
 	)
+	if not fits:
+		push_error(
+			(
+				"Automation panel bounds %s exceed viewport %s (window %s)."
+				% [str(rect), str(viewport_size), str(DisplayServer.window_get_size())]
+			)
+		)
+	return fits
 
 
 func _validate_panel_layout(
