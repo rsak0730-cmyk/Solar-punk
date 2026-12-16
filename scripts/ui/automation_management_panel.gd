@@ -319,6 +319,7 @@ func _build_interface() -> void:
 	_interval_spin.value = 10.0
 	_interval_spin.suffix = " s"
 	_interval_spin.accessibility_name = "Task interval in seconds"
+	_interval_spin.focus_mode = Control.FOCUS_ALL
 	_interval_spin.accessibility_description = (
 		"Choose how many seconds pass between " + "drone task cycles."
 	)
@@ -330,6 +331,7 @@ func _build_interface() -> void:
 	_priority_spin.value = 0.0
 	_priority_spin.prefix = "Priority "
 	_priority_spin.accessibility_name = "Task priority"
+	_priority_spin.focus_mode = Control.FOCUS_ALL
 	_priority_spin.accessibility_description = (
 		"Choose this drone's scheduling priority. " + "Lower numeric values run first."
 	)
