@@ -45,9 +45,9 @@ if grep -Fq "android.permission.INTERNET" <<<"$apk_permissions"; then
 fi
 
 "${ADB[@]}" install -r "$DEBUG_APK"
+# Android 15 denies shell broadcasts of AIRPLANE_MODE; set its state and disable radios directly.
 "${ADB[@]}" shell settings put global airplane_mode_on 1
-"${ADB[@]}" shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
-"${ADB[@]}" shell svc wifi disable >/dev/null 2>&1 || true
+"${ADB[@]}" shell svc wifi disable >/dev/null
 "${ADB[@]}" shell svc data disable >/dev/null 2>&1 || true
 if [[ "$("${ADB[@]}" shell settings get global airplane_mode_on | tr -d '\r')" != "1" ]]; then
   echo "Android airplane mode could not be enabled for the offline launch test." >&2

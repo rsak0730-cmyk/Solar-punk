@@ -514,19 +514,6 @@ jobs:
             echo 'The emulator action failed before the QA test script created a runtime log; setup state is captured in the diagnostic artifact.'
             echo '::error title=Android emulator setup diagnostics::The emulator action failed before test_android_emulator.sh started; see the uploaded SDK, AVD, and emulator state.'
           fi
-          diagnostics="$RUNNER_TEMP/solarworld-android-emulator-setup-diagnostics.txt"
-          if [[ -s "$diagnostics" ]]; then
-            python3 - "$diagnostics" <<'PY'
-          import sys
-          from pathlib import Path
-
-          text = " ".join(Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").split())
-          chunks = [text[index:index + 3000] for index in range(0, len(text), 3000)]
-          for index, chunk in enumerate(chunks, start=1):
-              escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print(f"::error title=Android emulator setup snapshot {index}/{len(chunks)}::{escaped}")
-          PY
-          fi
           {
             echo '### Android emulator QA failure details'
             echo
