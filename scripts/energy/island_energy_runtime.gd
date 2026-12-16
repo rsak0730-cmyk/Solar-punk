@@ -28,14 +28,23 @@ var _last_reported_state: Dictionary = {}
 
 
 func configure(
-	owner: IslandScene, building_catalog: BuildingCatalog, visualizer: EnergyNetworkVisualizer
+	island_owner: IslandScene,
+	building_catalog: BuildingCatalog,
+	visualizer: EnergyNetworkVisualizer
 ) -> bool:
-	if owner == null or owner.definition == null or building_catalog == null:
+	if island_owner == null:
+		push_error("IslandEnergyRuntime requires a non-null island owner.")
 		return false
-	island = owner
+	if island_owner.definition == null:
+		push_error("IslandEnergyRuntime requires an island definition.")
+		return false
+	if building_catalog == null:
+		push_error("IslandEnergyRuntime requires a building catalogue.")
+		return false
+	island = island_owner
 	_building_catalog = building_catalog
 	_visualizer = visualizer
-	_environment.configure(owner.definition.seed)
+	_environment.configure(island_owner.definition.seed)
 	refresh_network_state()
 	return true
 
