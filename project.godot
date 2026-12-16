@@ -51,4 +51,5 @@ manual_save={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode"
 
 renderer/rendering_method="mobile"
 textures/default_filters/use_nearest_mipmap_filter=false
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.49, 0.72, 0.81, 1)

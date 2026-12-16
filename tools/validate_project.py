@@ -41,6 +41,7 @@ def validate_project(root: Path = ROOT) -> list[str]:
         ("application", "config/icon"): '"res://assets/icons/solarworld_icon.svg"',
         ("display", "window/handheld/orientation"): "1",
         ("rendering", "renderer/rendering_method"): '"mobile"',
+        ("rendering", "textures/vram_compression/import_etc2_astc"): "true",
     }
     for (section, key), expected in expected_settings.items():
         actual = project.get(section, key, fallback=None)
