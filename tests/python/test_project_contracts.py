@@ -118,6 +118,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("Export and verify the isolated Compatibility renderer APK", workflow)
         self.assertIn("verify_android_aab.sh", workflow)
         self.assertIn("run_with_diagnostics.sh", workflow)
+        self.assertIn("Surface Android emulator QA failure details", workflow)
         self.assertIn("solarworld-ci-temporary-release.jks", workflow)
         versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
         self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)

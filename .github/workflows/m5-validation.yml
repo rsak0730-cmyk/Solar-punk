@@ -494,12 +494,13 @@ jobs:
           fi
 
       - name: Install and exercise both APKs offline on Android API 35
+        id: android_emulator
         uses: reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731 # v2.38.0
         with:
           api-level: 35
           target: google_apis_playstore
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_7_pro
           emulator-boot-timeout: 600
           disable-linux-hw-accel: auto
           enable-hw-keyboard: true
@@ -507,3 +508,28 @@ jobs:
           script: >-
             bash tools/ci/run_with_diagnostics.sh android-emulator-runtime
             bash tools/ci/test_android_emulator.sh
+
+      - name: Surface Android emulator QA failure details
+        if: failure() && steps.android_emulator.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/solarworld-android-emulator-runtime.log"
+          if [[ -s "$log" ]]; then
+            cat "$log"
+            diagnostic="$(tail -n 50 "$log" | tr '\r\n' ' ')"
+            diagnostic="${diagnostic//%/%25}"
+            diagnostic="${diagnostic//:/%3A}"
+            diagnostic="${diagnostic//,/%2C}"
+            printf '::error title=Android emulator QA diagnostics::%s\n' "$diagnostic"
+            {
+              echo '### Android emulator QA failure details'
+              echo
+              echo '```text'
+              tail -n 50 "$log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'The emulator action failed before the QA test script created a diagnostic log.' \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '::error title=Android emulator QA setup::The emulator action failed before test_android_emulator.sh started.'
+          fi
