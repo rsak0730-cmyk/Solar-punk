@@ -154,6 +154,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print', emulator_test)
         self.assertIn("grep -m1 '/saves/slot_01.json$'", emulator_test)
         self.assertNotIn('shell run-as "$PACKAGE_ID" sh -c', emulator_test)
+        self.assertIn("Recent application logcat for PID", emulator_test)
+        self.assertIn("find . -maxdepth 6 -type f -print", emulator_test)
         self.assertIn("slot_01.json", emulator_test)
         exporter = (ROOT / "tools/export_android.py").read_text(encoding="utf-8")
         self.assertIn('"--abi", choices=SUPPORTED_ABIS', exporter)

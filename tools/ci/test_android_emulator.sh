@@ -84,6 +84,14 @@ find_save_file() {
     sleep 1
   done
   echo "The app-local slot 1 save was not created." >&2
+  echo "App-local files after the save request:" >&2
+  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -maxdepth 6 -type f -print 2>&1 | head -n 120 >&2 || true
+  local app_pid
+  app_pid="$("${ADB[@]}" shell pidof "$PACKAGE_ID" | tr -d '\r' | awk '{print $1}')"
+  if [[ -n "$app_pid" ]]; then
+    echo "Recent application logcat for PID $app_pid:" >&2
+    "${ADB[@]}" logcat -d --pid "$app_pid" -t 300 2>&1 | tail -n 100 >&2 || true
+  fi
   return 1
 }
 
