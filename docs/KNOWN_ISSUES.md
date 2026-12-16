@@ -1,12 +1,12 @@
 # Known Issues and Validation Boundaries
 
-Last reconciled: **2026-12-14**. M7 automation/fishing integration is active on `arena/426bb461-solar-punk`. Static checks pass, but no M7 Godot/Android/runtime or screenshot evidence exists; keep physical-device and source-parity gaps explicit.
+Last reconciled: **2026-12-14**. M7 automation/fishing integration is active on `arena/426bb461-solar-punk`. Static checks pass. First exact-head run [49788756786](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49788756786) passed import/smoke but failed the Godot suite step; three identified issues are fixed in the current unverified worktree. Screenshot, APK, and successful exact-head rerun remain pending; keep physical-device and source-parity gaps explicit.
 
 ## M7 runtime and current-head validation (pending)
 
 - Historical M6 exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) on `e73a10a92d088548487a887263d5abc3ac3e1477` passed project/static checks, official Godot 4.8 import, the 120-frame smoke, all ten suites, rendered captures, Android debug APK export, APK verification, and artifact upload. It validates only the historical M6 head, not M7.
-- Local M7 validation currently passes the project validator, all 27 Python tests, GDScript format/lint across 78 files, workflow YAML parsing, and `git diff --check`. `test_automation_fishing.gd` and the desktop/compact capture harness have not run in Godot. No local `godot`/`godot4` executable is available; an earlier 4.8 download attempt failed at GitHub's redirected asset host.
-- The updated official workflow includes an eleventh Godot suite for M7 and optional desktop/compact panel screenshots. Exact-head M7 CI, human screenshot review, Godot import/smoke, Android APK export and verification remain pending.
+- Local M7 validation currently passes the project validator, all 27 Python tests, GDScript format/lint across 78 files, workflow YAML parsing, and `git diff --check`. No local `godot`/`godot4` executable is available; an earlier 4.8 download attempt failed at GitHub's redirected asset host.
+- First official M7 run [49788756786](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49788756786) on `7ea33a1` passed import and the 120-frame smoke but failed the suite step. Diagnostics: non-constant `PackedStringArray` test initializer; M4/M6 tests expecting nine buildings after four M7 additions; and `radial_segments` assigned on a `TorusMesh`. Current worktree fixes these; no successful rerun exists yet. Capture/review and Android APK export/verification remain pending.
 - Earlier suite diagnostics found two undeclared `_battery_energy` references in the battery snapshot path; commit `e7499f4` corrected them to `_battery_energy_kwh`. Screenshot review found the network-visualization control partly below the fold; commit `2a8f0eb` reduced the summary/device label minimum heights, and the updated M6 capture shows the control fully.
 - No local `godot`/`godot4` executable is available. Official CI provides the current Godot evidence. Static checks are not a substitute for this engine/runtime evidence.
 

@@ -542,7 +542,7 @@ func _build_wireless_relay() -> void:
 		var ring_mesh := TorusMesh.new()
 		ring_mesh.inner_radius = 0.34 + float(ring_index) * 0.20
 		ring_mesh.outer_radius = ring_mesh.inner_radius + 0.07
-		ring_mesh.radial_segments = 6
+		ring_mesh.ring_segments = 6
 		ring_mesh.rings = 12
 		ring_instance.mesh = ring_mesh
 		ring_instance.position = Vector3(0.0, pole_height - 0.45 + float(ring_index) * 0.22, 0.0)

@@ -126,8 +126,11 @@ func _test_definition_validation() -> void:
 		catalog.load_default_definitions(), "original modular-piece definitions validate and load"
 	)
 	_check(
-		catalog.size() == 9,
-		"the construction catalogue includes four modular pieces and five renewable-energy structures"
+		catalog.size() == 13,
+		(
+			"the construction catalogue includes four M4 pieces and five M6 energy structures, "
+			+ "plus four M7 automation structures"
+		)
 	)
 	var solar_definition: BuildingDefinition = catalog.get_definition(
 		EnergyContract.SOLAR_PANEL_BUILDING_ID

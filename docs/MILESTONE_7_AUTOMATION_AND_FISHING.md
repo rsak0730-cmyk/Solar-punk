@@ -1,6 +1,6 @@
 # M7 — Automation and Fishing Devices
 
-**Status:** Prototype implementation and integration are in place. Local static validation is passing; Godot runtime, rendered capture review, Android export, and exact-head official CI are still pending.
+**Status:** Prototype implementation and integration are in place. Local static validation is passing. Initial exact-head official run [49788756786](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49788756786) on `7ea33a1c226322c69ad7d3fefc5724f35737acc5` passed import and the 120-frame smoke but failed the eleven-suite step: one test parse error, two stale catalogue-count assertions, and an invalid Wireless Relay TorusMesh property. Fixes for all three are in the current worktree and require a new exact-head run; screenshot review and APK verification remain pending.
 
 **Baseline:** M6 commit `d4aa8ebc54c3ec87f4b632980a8691f1339502cf` on `arena/426bb461-solar-punk`.
 
@@ -54,9 +54,11 @@ The current-reference register confirms transport drones and broad automation, l
 
 **Passed locally:** `python tools/validate_project.py`, all 27 Python tests, `gdformat --check scripts tests/godot`, `gdlint scripts tests/godot`, and `git diff --check`.
 
-**Not yet evidenced:** Godot 4.8 editor import, main-scene smoke, execution of the eleven Godot suites (including the new suite), rendered M7 screenshots and review, Android debug APK export/verification, or exact-head GitHub Actions. No local Godot executable is available; an earlier direct 4.8 download attempt failed at GitHub's redirected asset host. The historical M6 workflow result does not validate M7.
+**Initial official run:** [49788756786](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49788756786) on exact head `7ea33a1c226322c69ad7d3fefc5724f35737acc5` passed project/static checks, Godot 4.8 editor import and the 120-frame smoke. The eleven-suite step failed: `test_automation_fishing.gd` used a non-constant `PackedStringArray` initializer; M4/M6 tests still expected nine building definitions after M7 added four; and the relay visual assigned `radial_segments` to a `TorusMesh`. These are corrected in the current worktree but remain untested until a new exact-head run. The suite did not reach screenshot capture or Android export.
 
-Before calling this bounded M7 prototype CI-validated, run the updated official workflow on the exact M7 head, resolve any parse/runtime/test/export failures, and review both M7 screenshots. Keep physical Android/device, Compatibility renderer, release AAB/signing, offline simulation, the full source catalogue, and broader Phase 8/parity acceptance explicitly open.
+**Still pending:** a passing eleven-suite run on the fixed exact head, rendered M7 desktop/compact screenshots and human review, Android debug APK export/verification, and successful exact-head workflow completion. No local Godot executable is available; an earlier direct 4.8 download attempt failed at GitHub's redirected asset host. Historical M6 workflow evidence does not validate M7.
+
+Before calling this bounded M7 prototype CI-validated, rerun the updated official workflow on the exact fixed M7 head, resolve any remaining engine/runtime/test/export failures, and review both M7 screenshots. Keep physical Android/device, Compatibility renderer, release AAB/signing, offline simulation, the full source catalogue, and broader Phase 8/parity acceptance explicitly open.
 
 ## Non-goals
 

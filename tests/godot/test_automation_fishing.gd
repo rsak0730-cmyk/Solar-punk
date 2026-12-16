@@ -1,14 +1,12 @@
 extends SceneTree
 
 const WORLD_MANAGER_SCENE: PackedScene = preload("res://scenes/world/world_manager.tscn")
-const FISHING_ITEM_PATHS: PackedStringArray = PackedStringArray(
-	[
-		"res://data/items/sunscale_fish.tres",
-		"res://data/items/glassfin.tres",
-		"res://data/items/cloudfin.tres",
-		"res://data/items/tide_fiber.tres",
-	]
-)
+const FISHING_ITEM_PATHS: Array[String] = [
+	"res://data/items/sunscale_fish.tres",
+	"res://data/items/glassfin.tres",
+	"res://data/items/cloudfin.tres",
+	"res://data/items/tide_fiber.tres",
+]
 
 var _failures: int = 0
 var _root_node: Node3D
@@ -105,7 +103,7 @@ func _test_fishing_catalog_and_manual_collection() -> void:
 	inventory.name = "Inventory"
 	inventory.owner_id = &"test.player.fishing"
 	inventory.starting_slots = 1
-	inventory.definition_paths = FISHING_ITEM_PATHS
+	inventory.definition_paths = PackedStringArray(FISHING_ITEM_PATHS)
 	fishing_actor.add_child(inventory)
 	await process_frame
 	var stock_before: int = spot.remaining_catches

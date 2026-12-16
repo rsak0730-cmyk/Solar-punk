@@ -159,8 +159,11 @@ func _test_definition_contracts() -> void:
 	var catalog := BuildingCatalog.new()
 	_check(catalog.load_default_definitions(), "all baseline and energy building resources load")
 	_check(
-		catalog.size() == 9,
-		"building catalogue preserves M4 pieces and registers all five energy structures"
+		catalog.size() == 13,
+		(
+			"building catalogue preserves four M4 pieces and five M6 energy structures, "
+			+ "plus four M7 automation structures"
+		)
 	)
 	for building in catalog.get_definitions():
 		_check(building.is_valid(), "%s definition validates" % building.display_name)
@@ -200,8 +203,8 @@ func _test_definition_contracts() -> void:
 
 func _test_inventory_and_building_catalogue() -> void:
 	_check(
-		_construction.get_buildings().size() == 9,
-		"ConstructionSystem exposes every original M4 piece and M6 energy structure"
+		_construction.get_buildings().size() == 13,
+		"ConstructionSystem exposes the M4, M6 energy, and M7 automation structures"
 	)
 	for building in _construction.get_buildings():
 		for cost in building.costs:

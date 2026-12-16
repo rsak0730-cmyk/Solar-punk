@@ -1,6 +1,6 @@
 # Current Project State
 
-Last updated: **2026-12-14**. M7 Automation & Fishing integration is active on branch `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`; its M6 code baseline is commit `d4aa8ebc54c3ec87f4b632980a8691f1339502cf`. Local static project/Python/format/lint/whitespace and workflow YAML checks pass after the latest code edits. The historical M6 exact-head official run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) validates only the old M6 head, not this M7 work. Godot import/runtime/tests, M7 screenshots and human review, APK export/verification, and exact-head CI are pending. M8/Phase 9 and unrelated work are out of scope.
+Last updated: **2026-12-14**. M7 Automation & Fishing integration is active on branch `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`; its M6 code baseline is commit `d4aa8ebc54c3ec87f4b632980a8691f1339502cf`. Local static project/Python/format/lint/whitespace and workflow YAML checks pass after the latest fixes. First exact-head official run [49788756786](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49788756786) on `7ea33a1c226322c69ad7d3fefc5724f35737acc5` passed Godot import and the 120-frame smoke but failed the eleven-suite step; the test parse error, M4/M6 catalogue-count expectations, and invalid Relay TorusMesh property are fixed in the current worktree and await a rerun. M7 screenshots/review, APK export/verification, and a successful exact-head CI run are pending. Historical M6 run [49755459797](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49755459797) does not validate M7. M8/Phase 9 and unrelated work are out of scope.
 
 ## Evidence boundary
 
@@ -32,7 +32,7 @@ Last updated: **2026-12-14**. M7 Automation & Fishing integration is active on b
 - Adds transport drones that extract from existing finite resource nodes, apply item filters, carry bounded cargo, deliver through real inventory transactions, and save route/schedule/priority/phase/cargo. Power loss/pause preserves progress and cargo; invalid restore is preflight-rejected.
 - Adds Resource Depot storage and capacity/removal guards; an original powered Automated Sprinkler spends finite cistern water on only the nearest eligible crop; an F8/HUD Automation panel exposes route/schedule/task/storage status and per-device unsaved draft retention.
 - M1–M6 island snapshots without M7 payloads are covered for safe defaults. New locations, loot, IDs, devices, ranges, schedules, capacities, visuals, and sprinkler rules are provisional SolarWorld prototype content—not Solarpunk 1.4 parity claims.
-- `tests/godot/test_automation_fishing.gd`, its helper `tests/godot/automation_panel_draft_test.gd`, and `tests/godot/capture_m7_automation_panel.gd` are included in the updated static project contracts and official Godot workflow. The new runtime suite and desktop/compact captures have **not** run yet.
+- `tests/godot/test_automation_fishing.gd`, its helper `tests/godot/automation_panel_draft_test.gd`, and `tests/godot/capture_m7_automation_panel.gd` are included in the updated static project contracts and official Godot workflow. The first suite attempt failed to parse the M7 test before its assertions ran; the current constant fix is untested. Desktop/compact captures did not run because the suite step failed.
 
 ## Current validation status
 
@@ -41,11 +41,11 @@ Last updated: **2026-12-14**. M7 Automation & Fishing integration is active on b
 | Project validator and Python contracts | **PASS** — validator and all 27 Python tests after M7 changes. |
 | GDScript format/lint | **PASS** — 78 files unchanged by `gdformat --check`; `gdlint` reports no problems. |
 | Whitespace and resource/static contracts | **PASS** — validator resolves project resources; `git diff --check` passes. |
-| Godot 4.8 editor import and main-scene smoke | **Historical M6 PASS only** on old head `e73a10a`; no M7 import or smoke evidence. |
-| Godot regression suites | **Historical M6 PASS only** — ten suites at old head; M7 suite and full eleven-suite set are unrun. |
-| Rendered screenshots | **Historical M6 PASS / REVIEWED** at old head; M7 desktop/compact capture and human review are pending. |
-| Android debug APK | **Historical M6 PASS** at old head; no M7 export or verifier result. |
-| Exact-head official M7 CI | **Pending.** |
+| Godot 4.8 editor import and main-scene smoke | **Initial M7 PASS** on `7ea33a1` (run 49788756786); must rerun on the fixed head. |
+| Godot regression suites | **Initial M7 FAIL** on `7ea33a1`: test constant parse error, stale nine-building expectations, and invalid Relay TorusMesh property. Fixes are in the current worktree; eleven-suite rerun is pending. |
+| Rendered screenshots | **Historical M6 PASS / REVIEWED** at old head; first M7 run stopped before capture; desktop/compact capture and human review remain pending. |
+| Android debug APK | **Historical M6 PASS** at old head; first M7 run stopped before export; M7 export and verifier result remain pending. |
+| Exact-head official M7 CI | **Initial run failed at Godot suite step; rerun required on the fixed commit.** |
 | Physical Android, Compatibility renderer, AAB/release signing, touch/safe-area, performance/thermal/battery | **Open; not covered by current M7 static checks.** |
 | Feature parity | No feature row or roadmap phase is marked Complete. Current reference catalogues and platform scope remain open. |
 
