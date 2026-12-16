@@ -90,8 +90,12 @@ if [[ "${#version_entries[@]}" -ne 1 ]]; then
 fi
 version_entry="${version_entries[0]}"
 template_version="$(unzip -p "$templates_archive" "$version_entry" | tr -d '\r\n')"
-if [[ -z "$template_version" || "$template_version" != "$editor_version" ]]; then
-  fail "Export-template version '$template_version' does not exactly match editor '$editor_version'."
+expected_template_version="${GODOT_VERSION%-stable}.stable"
+if [[ "$template_version" != "$expected_template_version" ]]; then
+  fail "Template version '$template_version' does not match pinned Godot release '$expected_template_version'."
+fi
+if [[ "$editor_version" != "${expected_template_version}.official."* ]]; then
+  fail "Editor version '$editor_version' is not the official build matching '$expected_template_version'."
 fi
 
 template_root="${version_entry%version.txt}"
