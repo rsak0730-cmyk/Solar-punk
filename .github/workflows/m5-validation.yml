@@ -143,9 +143,41 @@ jobs:
             echo "No rendered screenshot was produced (Godot exit ${capture_status}); the headless smoke and test results remain authoritative."
           fi
 
+      - name: Upload rendered screenshot if capture succeeded
+        if: steps.screenshot.outputs.captured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-main-scene-screenshot-${{ github.sha }}
+          path: ${{ runner.temp }}/solarworld-main-scene.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Export debug APK with official Godot 4.8-stable
-        run: >-
-          "$GODOT_BIN" --headless --path . --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk
+        id: android_export
+        run: |
+          set -o pipefail
+          "$GODOT_BIN" --headless --path . --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk 2>&1 | tee "$RUNNER_TEMP/godot-android-export.log"
+
+      - name: Surface Android export failure details
+        if: failure() && steps.android_export.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/godot-android-export.log"
+          test -s "$log"
+          {
+            echo '### Godot Android export failure (last 50 log lines)'
+            echo '```text'
+            tail -n 50 "$log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            line="${line//%/%25}"
+            line="${line//$'\r'/%0D}"
+            line="${line//$'\n'/%0A}"
+            line="${line//:/%3A}"
+            line="${line//,/%2C}"
+            printf '::error title=Godot Android export log::%s\n' "$line"
+          done < <(tail -n 30 "$log")
 
       - name: Verify Android APK structure, signature, package ID, and ABI
         run: bash tools/ci/verify_android_apk.sh
@@ -158,12 +190,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
-
-      - name: Upload rendered screenshot if capture succeeded
-        if: steps.screenshot.outputs.captured == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: solarworld-main-scene-screenshot-${{ github.sha }}
-          path: ${{ runner.temp }}/solarworld-main-scene.png
-          if-no-files-found: error
-          retention-days: 14
