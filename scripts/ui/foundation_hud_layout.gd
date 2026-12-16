@@ -16,6 +16,10 @@ static func apply_layout(root: CanvasLayer, controls: Dictionary) -> void:
 	var compact: bool = physical_width < 720.0
 	var available_width: float = maxf(240.0, viewport_size.x - safe.x - safe.z - 32.0)
 	var header_width: float = minf(720.0, available_width)
+	var automation_width: float = minf(480.0, available_width)
+	if compact:
+		automation_width = minf(600.0, available_width * 0.5)
+		header_width = minf(header_width, available_width - automation_width - 16.0)
 	foundation_panel.offset_left = safe.x + 16.0
 	foundation_panel.offset_top = safe.y + 16.0
 	foundation_panel.offset_right = foundation_panel.offset_left + header_width
@@ -47,11 +51,9 @@ static func apply_layout(root: CanvasLayer, controls: Dictionary) -> void:
 		controls.get("energy") as Control, available_width, safe, panel_top, panel_bottom
 	)
 	var automation_panel: Control = controls.get("automation") as Control
-	var automation_width: float = minf(480.0, available_width)
 	var automation_top: float = panel_top
 	var automation_bottom: float = panel_bottom
 	if compact:
-		automation_width = minf(520.0, available_width)
 		automation_top = safe.y + 16.0
 		automation_bottom = -safe.w - 16.0
 	_layout_management_panel(
