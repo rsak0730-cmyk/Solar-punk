@@ -166,19 +166,44 @@ jobs:
           log="$RUNNER_TEMP/godot-android-export.log"
           test -s "$log"
           {
-            echo '### Godot Android export failure (last 50 log lines)'
+            echo '### Godot Android export failure (diagnostics)'
             echo '```text'
-            tail -n 50 "$log"
+            echo '--- Godot log tail ---'
+            tail -n 60 "$log"
+            echo '--- Android project files ---'
+            if [[ -d android ]]; then
+              find android -maxdepth 4 -type f -printf '%P\n' | sort | awk 'NR <= 80'
+            else
+              echo 'No android/ project directory was generated.'
+            fi
+            echo '--- Debug signing key ---'
+            if [[ -s "${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore" ]]; then
+              echo 'Godot debug keystore exists.'
+            else
+              echo 'Godot debug keystore is missing.'
+            fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          while IFS= read -r line; do
-            line="${line//%/%25}"
-            line="${line//$'\r'/%0D}"
-            line="${line//$'\n'/%0A}"
-            line="${line//:/%3A}"
-            line="${line//,/%2C}"
-            printf '::error title=Godot Android export log::%s\n' "$line"
-          done < <(tail -n 30 "$log")
+          diagnostic="$({
+            echo '--- Godot log tail ---'
+            tail -n 60 "$log"
+            echo '--- Android project files ---'
+            if [[ -d android ]]; then
+              find android -maxdepth 4 -type f -printf '%P\n' | sort | awk 'NR <= 80'
+            else
+              echo 'No android/ project directory was generated.'
+            fi
+            echo '--- Debug signing key ---'
+            if [[ -s "${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore" ]]; then
+              echo 'Godot debug keystore exists.'
+            else
+              echo 'Godot debug keystore is missing.'
+            fi
+          } | tr '\r\n' ' ')"
+          diagnostic="${diagnostic//%/%25}"
+          diagnostic="${diagnostic//:/%3A}"
+          diagnostic="${diagnostic//,/%2C}"
+          printf '::error title=Godot Android export diagnostics::%s\n' "$diagnostic"
 
       - name: Verify Android APK structure, signature, package ID, and ABI
         run: bash tools/ci/verify_android_apk.sh
