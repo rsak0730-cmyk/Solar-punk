@@ -160,25 +160,68 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish screenshot PNG for direct visual review
+      - name: Capture M5 farming and animal interaction screenshots
+        id: interaction_screenshots
+        if: steps.screenshot.outputs.captured == 'true'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          echo "captured=false" >> "$GITHUB_OUTPUT"
+          output_dir="$RUNNER_TEMP/solarworld-interaction-shots"
+          mkdir -p "$output_dir"
+          set +e
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x900x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 GODOT_SILENCE_ROOT_WARNING=1 \
+              SOLARWORLD_VISUAL_OUTPUT_DIR="$output_dir" \
+              "$GODOT_BIN" --path "$GITHUB_WORKSPACE" \
+                -s res://tests/godot/capture_m5_visuals.gd \
+                2>&1 | tee "$RUNNER_TEMP/godot-m5-visual-capture.log"
+          capture_status=$?
+          set -e
+          if [[ "$capture_status" -eq 0 \
+            && -s "$output_dir/m5-farming-panel.png" \
+            && -s "$output_dir/m5-animal-interaction.png" ]]; then
+            echo "captured=true" >> "$GITHUB_OUTPUT"
+            echo 'Captured live Farm panel and Mossback feed-interaction screenshots.'
+          else
+            diagnostic="$(tail -n 20 "$RUNNER_TEMP/godot-m5-visual-capture.log" | tr '\r\n' ' ')"
+            diagnostic="${diagnostic//%/%25}"
+            diagnostic="${diagnostic//:/%3A}"
+            diagnostic="${diagnostic//,/%2C}"
+            printf '::warning title=M5 interaction screenshot capture skipped::%s\n' "$diagnostic"
+          fi
+
+      - name: Upload farming and animal interaction screenshots if captured
+        if: steps.interaction_screenshots.outputs.captured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-m5-interaction-screenshots-${{ github.sha }}
+          path: ${{ runner.temp }}/solarworld-interaction-shots/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish screenshot PNGs for direct visual review
         if: >-
           github.event_name == 'workflow_dispatch' &&
           inputs.publish_screenshot == true &&
           github.ref == 'refs/heads/arena/426bb461-solar-punk' &&
-          steps.screenshot.outputs.captured == 'true'
+          steps.screenshot.outputs.captured == 'true' &&
+          steps.interaction_screenshots.outputs.captured == 'true'
         run: |
           set -euo pipefail
-          screenshot_path='docs/qa/screenshots/m5-main-scene.png'
-          mkdir -p "$(dirname "$screenshot_path")"
-          cp "$RUNNER_TEMP/solarworld-main-scene.png" "$screenshot_path"
-          if git ls-files --error-unmatch "$screenshot_path" >/dev/null 2>&1 && git diff --quiet -- "$screenshot_path"; then
-            echo 'The tracked visual-review screenshot already matches this capture.'
+          screenshot_dir='docs/qa/screenshots'
+          mkdir -p "$screenshot_dir"
+          cp "$RUNNER_TEMP/solarworld-main-scene.png" "$screenshot_dir/m5-main-scene.png"
+          cp "$RUNNER_TEMP/solarworld-interaction-shots/m5-farming-panel.png" "$screenshot_dir/m5-farming-panel.png"
+          cp "$RUNNER_TEMP/solarworld-interaction-shots/m5-animal-interaction.png" "$screenshot_dir/m5-animal-interaction.png"
+          git add "$screenshot_dir"/*.png
+          if git diff --cached --quiet; then
+            echo 'The tracked visual-review screenshots already match these captures.'
             exit 0
           fi
-          git add "$screenshot_path"
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m 'docs(qa): publish M5 main-scene screenshot'
+            commit -m 'docs(qa): publish M5 gameplay screenshots'
           git push origin "HEAD:${GITHUB_REF}"
 
       - name: Export debug APK with official Godot 4.8-stable
