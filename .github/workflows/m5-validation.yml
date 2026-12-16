@@ -157,7 +157,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/android
-          "$GODOT_BIN" --headless --path . --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk 2>&1 | tee "$RUNNER_TEMP/godot-android-export.log"
+          "$GODOT_BIN" --headless --path . --verbose --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk 2>&1 | tee "$RUNNER_TEMP/godot-android-export.log"
 
       - name: Surface Android export failure details
         if: failure() && steps.android_export.outcome == 'failure'
