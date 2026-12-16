@@ -161,7 +161,7 @@ func _build_interface() -> void:
 	panel.offset_right = 720.0
 	panel.offset_bottom = 190.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _make_panel_style())
+	panel.add_theme_stylebox_override("panel", FoundationHudAppearance.make_panel_style())
 	root.add_child(panel)
 	var layout := VBoxContainer.new()
 	layout.name = "HUDLayout"
@@ -215,9 +215,7 @@ func _build_interface() -> void:
 	_energy_button.pressed.connect(toggle_energy_panel)
 	controls.add_child(_energy_button)
 	_automation_button = Button.new()
-	_automation_button.text = "Auto"
-	_automation_button.tooltip_text = "Automation, fishing and depot management"
-	_automation_button.custom_minimum_size = Vector2(68.0, 38.0)
+	FoundationHudAccessibility.configure_automation_launcher(_automation_button)
 	controls.add_child(_automation_button)
 	_status_label = Label.new()
 	_status_label.text = "Starting..."
@@ -241,7 +239,7 @@ func _build_interface() -> void:
 	footer.offset_right = 750.0
 	footer.offset_bottom = -18.0
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_theme_stylebox_override("panel", _make_panel_style())
+	footer.add_theme_stylebox_override("panel", FoundationHudAppearance.make_panel_style())
 	root.add_child(footer)
 	_performance_label = Label.new()
 	_performance_label.text = (
@@ -263,7 +261,7 @@ func _build_interface() -> void:
 	_prompt_panel.offset_bottom = -108.0
 	_prompt_panel.custom_minimum_size = Vector2(540.0, 46.0)
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	_prompt_panel.add_theme_stylebox_override("panel", FoundationHudAppearance.make_panel_style())
 	_prompt_panel.visible = false
 	root.add_child(_prompt_panel)
 	_prompt_label = Label.new()
@@ -397,7 +395,7 @@ func _build_farm_panel(root: Control) -> void:
 	panel.offset_bottom = -76.0
 	panel.custom_minimum_size = Vector2(0.0, 0.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _make_panel_style())
+	panel.add_theme_stylebox_override("panel", FoundationHudAppearance.make_panel_style())
 	root.add_child(panel)
 	_farm_panel = panel
 	var scroll := ScrollContainer.new()
@@ -479,14 +477,16 @@ func _build_energy_panel(root: Control) -> void:
 	_energy_panel.offset_top = 204.0
 	_energy_panel.offset_right = -18.0
 	_energy_panel.offset_bottom = -76.0
-	_energy_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	_energy_panel.add_theme_stylebox_override("panel", FoundationHudAppearance.make_panel_style())
 	_energy_panel.close_requested.connect(toggle_energy_panel)
 	_energy_panel.visualization_toggled.connect(_on_energy_visualization_toggled)
 	root.add_child(_energy_panel)
 
 
 func _build_automation_panel(root: Control) -> void:
-	_automation_panel = AutomationManagementPanel.create_panel(root, _make_panel_style())
+	_automation_panel = AutomationManagementPanel.create_panel(
+		root, FoundationHudAppearance.make_panel_style()
+	)
 	_automation_panel.close_requested.connect(_automation_panel.set_panel_open.bind(false))
 	_automation_panel.panel_toggled.connect(_on_automation_panel_toggled)
 	_automation_button.pressed.connect(_automation_panel.toggle_panel)
@@ -497,7 +497,19 @@ func _on_energy_visualization_toggled(enabled: bool) -> void:
 
 
 func _on_automation_panel_toggled(opened: bool) -> void:
-	_automation_button.text = "Auto ×" if opened else "Auto"
+	if opened:
+		if _farm_panel.visible:
+			show_farm_panel(false)
+		if _energy_panel.visible:
+			show_energy_panel(false)
+		_build_panel.visible = false
+		_craft_panel.visible = false
+	FoundationHudAccessibility.update_automation_launcher(
+		_automation_button,
+		_automation_panel,
+		opened,
+		[_farm_panel, _energy_panel, _build_panel, _craft_panel]
+	)
 	_layout_responsive_ui()
 
 
@@ -529,7 +541,7 @@ func _create_gameplay_panel(root: Control, panel_name: String, title: String) ->
 	panel.offset_bottom = -76.0
 	panel.custom_minimum_size = Vector2(356.0, 0.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _make_panel_style())
+	panel.add_theme_stylebox_override("panel", FoundationHudAppearance.make_panel_style())
 	root.add_child(panel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 6)
@@ -547,19 +559,6 @@ func _make_small_label(text: String) -> Label:
 	label.text = text
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return label
-
-
-func _make_panel_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.09, 0.12, 0.82)
-	style.border_color = Color(0.46, 0.74, 0.62, 0.66)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 12.0
-	style.content_margin_top = 10.0
-	style.content_margin_right = 12.0
-	style.content_margin_bottom = 10.0
-	return style
 
 
 func _layout_responsive_ui() -> void:

@@ -237,6 +237,20 @@ func _validate_panel_layout(
 	):
 		push_error("Automation panel close control falls outside its scrollable content area.")
 		return false
+	if compact:
+		var launcher_rect: Rect2 = hud._automation_button.get_global_rect()
+		var foundation_rect: Rect2 = hud._foundation_panel.get_global_rect()
+		if (
+			launcher_rect.size.y < 48.0
+			or launcher_rect.position.x < foundation_rect.position.x - 0.5
+			or launcher_rect.position.y < foundation_rect.position.y - 0.5
+			or launcher_rect.end.x > foundation_rect.end.x + 0.5
+			or launcher_rect.end.y > foundation_rect.end.y + 0.5
+		):
+			push_error(
+				"Compact Automation HUD launcher is clipped or below its 48-unit target height."
+			)
+			return false
 	if panel.get_global_rect().intersects(hud._foundation_panel.get_global_rect()):
 		push_error("Automation panel overlaps the Foundation HUD panel.")
 		return false
@@ -286,6 +300,12 @@ func _validate_panel_layout(
 		):
 			push_error("Automation control extends outside the scroll viewport: " + control.name)
 			return false
+		if compact and (control is BaseButton or control is OptionButton or control is SpinBox):
+			if control_rect.size.x < 48.0 or control_rect.size.y < 48.0:
+				push_error(
+					"Compact Automation touch target is smaller than 48 units: " + control.name
+				)
+				return false
 	return _container_children_do_not_overlap(panel._layout)
 
 

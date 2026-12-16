@@ -286,6 +286,23 @@ func _test_mobile_controls() -> void:
 	var joystick: SolarVirtualJoystick = (
 		_mobile_controls.get_node("MobileControlsRoot/MovementJoystick") as SolarVirtualJoystick
 	)
+	var look_zone: Control = _mobile_controls.get_node("MobileControlsRoot/CameraLookZone")
+	_check(
+		(
+			joystick.accessibility_name == "Movement joystick"
+			and not joystick.accessibility_description.is_empty()
+			and joystick.focus_mode == Control.FOCUS_ACCESSIBILITY
+		),
+		"movement joystick exposes a screen-reader name, description, and accessibility focus"
+	)
+	_check(
+		(
+			look_zone.accessibility_name == "Camera look area"
+			and not look_zone.accessibility_description.is_empty()
+			and look_zone.focus_mode == Control.FOCUS_ACCESSIBILITY
+		),
+		"camera look gesture area exposes a screen-reader name and usage description"
+	)
 	joystick.size = Vector2(176.0, 176.0)
 	joystick._update_from_position(Vector2(88.0, 0.0))
 	_check(
@@ -332,6 +349,88 @@ func _test_mobile_controls() -> void:
 	_check(
 		_mobile_controls.visible, "touch controls can be exposed for deterministic acceptance tests"
 	)
+	_test_mobile_control_layout()
+
+
+func _test_mobile_control_layout() -> void:
+	var layouts: Array = _mobile_controls.get("_action_button_layouts")
+	var viewport_sizes: Array[Vector2] = [
+		Vector2(480.0, 320.0),
+		Vector2(640.0, 360.0),
+		Vector2(640.0, 480.0),
+		Vector2(800.0, 480.0),
+		Vector2(1280.0, 720.0),
+		Vector2(1920.0, 1080.0)
+	]
+	for viewport_size in viewport_sizes:
+		var scale: float = clampf(viewport_size.y / 720.0, 0.75, 1.25)
+		var safe_margins := Vector4(18.0, 12.0, 24.0, 10.0)
+		if viewport_size == Vector2(640.0, 360.0):
+			safe_margins = Vector4(34.0, 24.0, 42.0, 30.0)
+		var joystick_size: float = 176.0 * scale
+		var joystick_rect := Rect2(
+			Vector2(
+				safe_margins.x + 24.0 * scale,
+				viewport_size.y - safe_margins.w - joystick_size - 24.0 * scale
+			),
+			Vector2.ONE * joystick_size
+		)
+		_check(
+			(
+				joystick_rect.position.x >= safe_margins.x
+				and joystick_rect.end.x <= viewport_size.x - safe_margins.z
+				and joystick_rect.position.y >= safe_margins.y
+				and joystick_rect.end.y <= viewport_size.y - safe_margins.w
+			),
+			"movement joystick stays inside the synthetic safe area at %s" % str(viewport_size)
+		)
+		var button_rects: Array[Rect2] = []
+		for layout in layouts:
+			var button := layout["button"] as Button
+			var button_rect: Rect2 = _mobile_controls.call(
+				"get_action_button_rect",
+				viewport_size,
+				safe_margins,
+				layout["size"],
+				float(layout["right_margin"]),
+				float(layout["bottom_margin"]),
+				bool(layout["top_aligned"])
+			)
+			var action_name: String = str(button.accessibility_name)
+			_check(
+				button_rect.size.x >= 48.0 and button_rect.size.y >= 48.0,
+				"%s keeps a 48-unit touch target at %s" % [action_name, str(viewport_size)]
+			)
+			_check(
+				(
+					button_rect.position.x >= safe_margins.x
+					and button_rect.end.x <= viewport_size.x - safe_margins.z
+					and button_rect.position.y >= safe_margins.y
+					and button_rect.end.y <= viewport_size.y - safe_margins.w
+				),
+				"%s stays inside the synthetic safe area at %s" % [action_name, str(viewport_size)]
+			)
+			_check(
+				(
+					button.accessibility_name.strip_edges() != ""
+					and button.accessibility_description.strip_edges() != ""
+					and button.focus_mode != Control.FOCUS_NONE
+				),
+				"%s has a spoken name, description, and keyboard/gamepad focus" % action_name
+			)
+			_check(
+				not button_rect.intersects(joystick_rect),
+				(
+					"%s does not overlap the movement joystick at %s"
+					% [action_name, str(viewport_size)]
+				)
+			)
+			for previous_rect in button_rects:
+				_check(
+					not button_rect.intersects(previous_rect),
+					"touch targets do not overlap at %s" % str(viewport_size)
+				)
+			button_rects.append(button_rect)
 
 
 func _test_interaction_range_and_occlusion() -> void:
