@@ -4,8 +4,8 @@ Last reconciled: **2026-12-14**. Separate historical M5 evidence from current M6
 
 ## M6 runtime and current-head validation
 
-- **Current blocker:** no local `godot`/`godot4` executable is available. M6 source has not yet been imported, smoke-tested, or run through the Godot suites on this branch. Use the pinned official Godot 4.8 workflow; M5's earlier CI result does not validate M6.
-- The M6 workflow now includes three additional energy suites (`energy_systems`, `energy_dispatch`, and `energy_management_panel`), live energy screenshot capture, and the Android debug APK export/verification path. Current-head workflow execution and M6 screenshot review are pending.
+- **Current blocker:** no local `godot`/`godot4` executable is available. Exact-head run [49749888156](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49749888156) passed official Godot 4.8 import and the 120-frame smoke, but its combined ten-suite step exited 4 without exposing the failing suite. The screenshot and APK steps were skipped; M6 is not accepted.
+- The pinned M6 workflow includes all ten Godot suites, M6 energy screenshot capture, and Android debug APK export/verification. The next run's test step emits per-suite GitHub annotations and a failure summary; identify/fix the suite failure, rerun, then review the screenshots and APK result.
 - Current worktree checks passed: project validator, all 26 Python tests, GDScript formatter/linter, `git diff --check`, trailing-whitespace scan across 143 text files and 86 relative Markdown links. Rerun after later edits; these checks are not Godot parser/runtime or visual evidence.
 
 ## Android and rendered/device acceptance

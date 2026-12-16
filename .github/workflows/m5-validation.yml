@@ -109,6 +109,7 @@ jobs:
       - name: Run all ten Godot test suites
         run: |
           set -euo pipefail
+          failed_suites=()
           for suite in \
             building_crafting \
             farming_animals \
@@ -121,9 +122,33 @@ jobs:
             energy_dispatch \
             energy_management_panel; do
             echo "::group::Godot suite: ${suite}"
-            "$GODOT_BIN" --headless --path . -s "res://tests/godot/test_${suite}.gd"
+            log_file="$RUNNER_TEMP/godot-${suite}.log"
+            if "$GODOT_BIN" --headless --path . -s "res://tests/godot/test_${suite}.gd" 2>&1 | tee "$log_file"; then
+              suite_status=0
+            else
+              suite_status=$?
+              failed_suites+=("$suite")
+              diagnostic="$(tail -n 12 "$log_file" | tr '\r\n' '  ')"
+              diagnostic="${diagnostic//%/%25}"
+              diagnostic="${diagnostic//:/%3A}"
+              diagnostic="${diagnostic//,/%2C}"
+              echo "::error title=Godot suite ${suite} failed::exit ${suite_status}; ${diagnostic}"
+              {
+                echo "### Godot suite failed: \`${suite}\`"
+                echo
+                echo "Exit code: \`${suite_status}\`."
+                echo
+                echo '```text'
+                tail -n 12 "$log_file"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             echo "::endgroup::"
           done
+          if [[ ${#failed_suites[@]} -gt 0 ]]; then
+            printf 'Failed Godot suites: %s\n' "${failed_suites[*]}"
+            exit 1
+          fi
 
       - name: Capture a rendered main-scene screenshot under Xvfb when supported
         id: screenshot
