@@ -500,7 +500,7 @@ jobs:
           api-level: 35
           target: google_apis_playstore
           arch: x86_64
-          profile: pixel_7_pro
+          profile: pixel_6
           emulator-boot-timeout: 600
           disable-linux-hw-accel: auto
           enable-hw-keyboard: true
@@ -513,23 +513,35 @@ jobs:
         if: failure() && steps.android_emulator.outcome == 'failure'
         run: |
           set -euo pipefail
+          bash tools/ci/capture_android_emulator_diagnostics.sh
           log="$RUNNER_TEMP/solarworld-android-emulator-runtime.log"
           if [[ -s "$log" ]]; then
-            cat "$log"
             diagnostic="$(tail -n 50 "$log" | tr '\r\n' ' ')"
             diagnostic="${diagnostic//%/%25}"
             diagnostic="${diagnostic//:/%3A}"
             diagnostic="${diagnostic//,/%2C}"
-            printf '::error title=Android emulator QA diagnostics::%s\n' "$diagnostic"
-            {
-              echo '### Android emulator QA failure details'
+            printf '::error title=Android emulator runtime diagnostics::%s\n' "$diagnostic"
+          else
+            echo 'The emulator action failed before the QA test script created a runtime log; setup state is captured in the diagnostic artifact.'
+            echo '::error title=Android emulator setup diagnostics::The emulator action failed before test_android_emulator.sh started; see the uploaded SDK, AVD, and emulator state.'
+          fi
+          {
+            echo '### Android emulator QA failure details'
+            echo
+            echo 'Inspect the `solarworld-android-emulator-setup-diagnostics` artifact for SDK, AVD, emulator, and runtime state.'
+            if [[ -s "$log" ]]; then
               echo
               echo '```text'
               tail -n 50 "$log"
               echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'The emulator action failed before the QA test script created a diagnostic log.' \
-              | tee -a "$GITHUB_STEP_SUMMARY"
-            echo '::error title=Android emulator QA setup::The emulator action failed before test_android_emulator.sh started.'
-          fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Android emulator setup diagnostics
+        if: always() && steps.android_emulator.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-android-emulator-setup-diagnostics-${{ github.sha }}
+          path: ${{ runner.temp }}/solarworld-android-emulator-setup-diagnostics.txt
+          if-no-files-found: error
+          retention-days: 14

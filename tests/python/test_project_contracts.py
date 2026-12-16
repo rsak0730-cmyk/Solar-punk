@@ -86,6 +86,7 @@ class ProjectContractTests(unittest.TestCase):
             "tests/godot/automation_priority_test.gd",
             "tests/godot/capture_m7_automation_panel.gd",
             "tools/ci/run_with_diagnostics.sh",
+            "tools/ci/capture_android_emulator_diagnostics.sh",
             "tools/ci/test_android_emulator.sh",
             "tools/ci/verify_android_aab.sh",
             "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
@@ -119,6 +120,9 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("verify_android_aab.sh", workflow)
         self.assertIn("run_with_diagnostics.sh", workflow)
         self.assertIn("Surface Android emulator QA failure details", workflow)
+        self.assertIn("Upload Android emulator setup diagnostics", workflow)
+        self.assertIn("solarworld-android-emulator-setup-diagnostics-${{ github.sha }}", workflow)
+        self.assertIn("profile: pixel_6", workflow)
         self.assertIn("solarworld-ci-temporary-release.jks", workflow)
         versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
         self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)
