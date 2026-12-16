@@ -12,7 +12,9 @@ Android export baseline:
 | Android ABI | `arm64-v8a` |
 | Minimum API | 24 Mobile (Android 7.0); 21 for Compatibility builds (OpenGL) |
 | Target API | 36 |
-| Android Build Tools | 36.0.0 |
+| Android Build Tools | 36.1.0 |
+| Android NDK | 29.0.14206865 |
+| Android CMake | 3.22.1 |
 | Java/JDK | 17 |
 | Primary renderer | Godot Mobile |
 | Separate compatibility renderer | Godot Compatibility (`gl_compatibility`) |
@@ -20,7 +22,13 @@ Android export baseline:
 
 Two Android presets are maintained: `Android - ARM64 APK` for debug APK testing and `Android - ARM64 AAB` for release-format app bundles. Both use the Android Gradle build so the pinned min/target SDK overrides are valid. No network permission is requested. Signing keys are not included; configure release signing locally before making an AAB intended for distribution. The SVG application icon and Godot boot-splash background color are original project assets; store artwork and a production splash composition remain future work.
 
-Configure Android SDK and JDK paths in Godot Editor Settings → Export → Android, or set up equivalent paths in the Godot command-line environment. No Android SDK/JDK/NDK, export templates, emulator or device is available in this sandbox; no APK/AAB has been produced.
+Configure Android SDK and JDK paths in Godot Editor Settings → Export → Android, or set up equivalent paths in the Godot command-line environment. No Android SDK/JDK/NDK, export templates, emulator or device is available in this sandbox.
+
+## Official-release cloud validation
+
+`.github/workflows/m5-validation.yml` runs on pushes, pull requests, and manual dispatch. It installs the pinned Python/JDK/Android toolchain, downloads only the official Godot `4.8-stable` Linux editor and matching export-template archive, verifies the official `SHA512-SUMS.txt` against its pinned GitHub-release SHA-256 and checks both archives against that manifest, then installs the matching Android Gradle source template. It runs the project validator, Python tests, GDScript formatter/linter, editor import, 120-frame main-scene smoke, all seven Godot suites, and a debug APK export. The APK is checked for ZIP integrity, signing, package ID, and `arm64-v8a` libraries before upload as a workflow artifact. A rendered main-scene screenshot is attempted under Xvfb/software Vulkan when the runner supports it; screenshot capture is best effort and is not a substitute for device testing or visual review.
+
+Godot and Android export toolchain pins are sourced from `tools/versions.env`; the Build Tools pin is 36.1.0, matching Godot 4.8's documented Android setup recommendation. Workflow actions are pinned to immutable commit SHAs. The exported debug APK is a validation artifact, not a store-ready release. A successful cloud build cannot establish physical-device behavior, touch comfort, thermal performance, or battery use.
 
 ## Renderer variants
 

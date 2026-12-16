@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/tools/versions.env"
+
+: "${RUNNER_TEMP:?RUNNER_TEMP must be set by the CI runner}"
+: "${GITHUB_ENV:?GITHUB_ENV must be set by the CI runner}"
+
+if [[ "$GODOT_VERSION" != "4.8-stable" || "$GODOT_EXPORT_TEMPLATES_VERSION" != "$GODOT_VERSION" ]]; then
+  echo "The CI installer is pinned to the official Godot 4.8-stable editor and matching templates." >&2
+  exit 1
+fi
+if [[ ! "$GODOT_SHA512_SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "The pinned official SHA512-SUMS.txt SHA-256 digest is missing or malformed." >&2
+  exit 1
+fi
+
+release_url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+download_dir="$RUNNER_TEMP/solarworld-godot-release"
+godot_dir="$RUNNER_TEMP/solarworld-godot"
+editor_asset="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+templates_asset="Godot_v${GODOT_EXPORT_TEMPLATES_VERSION}_export_templates.tpz"
+manifest="$download_dir/SHA512-SUMS.txt"
+editor_archive="$download_dir/$editor_asset"
+templates_archive="$download_dir/$templates_asset"
+
+mkdir -p "$download_dir" "$godot_dir"
+
+fetch_official_asset() {
+  local asset_name="$1"
+  local destination="$2"
+  echo "Downloading official Godot release asset: $asset_name"
+  curl --fail --location --silent --show-error \
+    --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 30 \
+    "$release_url/$asset_name" --output "$destination"
+  test -s "$destination"
+}
+
+fetch_official_asset "SHA512-SUMS.txt" "$manifest"
+fetch_official_asset "$editor_asset" "$editor_archive"
+fetch_official_asset "$templates_asset" "$templates_archive"
+
+# Anchor the downloaded upstream SHA-512 manifest to the SHA-256 digest reported
+# by GitHub's official release API, then verify both release archives against it.
+printf '%s  %s\n' "$GODOT_SHA512_SUMS_SHA256" "$manifest" | sha256sum --check
+
+extract_manifest_entry() {
+  local asset_name="$1"
+  local selected_entry="$download_dir/${asset_name}.sha512"
+  if ! awk -v asset="$asset_name" '
+    NF >= 2 {
+      filename = $2
+      sub(/^\*/, "", filename)
+      if (filename == asset) {
+        print
+        count++
+      }
+    }
+    END { if (count != 1) exit 1 }
+  ' "$manifest" > "$selected_entry"; then
+    echo "Expected exactly one official SHA-512 entry for $asset_name." >&2
+    exit 1
+  fi
+  printf '%s\n' "$selected_entry"
+}
+
+cd "$download_dir"
+for asset in "$editor_asset" "$templates_asset"; do
+  checksum_file="$(extract_manifest_entry "$asset")"
+  sha512sum --check "$checksum_file"
+done
+
+editor_binary_name="Godot_v${GODOT_VERSION}_linux.x86_64"
+if ! unzip -Z1 "$editor_archive" | awk -v expected="$editor_binary_name" '$0 == expected { found = 1 } END { exit !found }'; then
+  echo "The checksum-verified editor archive does not contain the expected Linux x86_64 binary." >&2
+  exit 1
+fi
+unzip -q -o "$editor_archive" "$editor_binary_name" -d "$godot_dir"
+GODOT_BIN="$godot_dir/$editor_binary_name"
+chmod +x "$GODOT_BIN"
+editor_version="$("$GODOT_BIN" --version | tr -d '\r\n')"
+echo "Official editor reports: $editor_version"
+
+mapfile -t version_entries < <(unzip -Z1 "$templates_archive" | awk '/(^|\/)version\.txt$/ { print }')
+if [[ "${#version_entries[@]}" -ne 1 ]]; then
+  echo "Expected exactly one version.txt in the checksum-verified export templates archive." >&2
+  exit 1
+fi
+version_entry="${version_entries[0]}"
+template_version="$(unzip -p "$templates_archive" "$version_entry" | tr -d '\r\n')"
+if [[ -z "$template_version" || "$template_version" != "$editor_version" ]]; then
+  echo "Export-template version '$template_version' does not exactly match editor '$editor_version'." >&2
+  exit 1
+fi
+
+template_root="${version_entry%version.txt}"
+source_template_entry="${template_root}android_source.zip"
+if ! unzip -Z1 "$templates_archive" | awk -v expected="$source_template_entry" '$0 == expected { found = 1 } END { exit !found }'; then
+  echo "The official template archive does not contain the Gradle Android source template." >&2
+  exit 1
+fi
+
+export_templates_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$template_version"
+mkdir -p "$export_templates_dir"
+unzip -p "$templates_archive" "$version_entry" > "$export_templates_dir/version.txt"
+unzip -p "$templates_archive" "$source_template_entry" > "$export_templates_dir/android_source.zip"
+test -s "$export_templates_dir/version.txt"
+test -s "$export_templates_dir/android_source.zip"
+printf 'Installed only the verified Android Gradle source template for %s at %s\n' \
+  "$template_version" "$export_templates_dir"
+printf 'GODOT_BIN=%s\n' "$GODOT_BIN" >> "$GITHUB_ENV"

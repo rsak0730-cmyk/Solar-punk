@@ -1,0 +1,169 @@
+name: M5 Godot and Android validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m5-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-export:
+    name: Official Godot 4.8 and Android debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Run project validator, Python tests, formatter, and linter
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-dev.txt
+          PYTHONDONTWRITEBYTECODE=1 python tools/validate_project.py
+          PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests/python -p 'test_*.py' -v
+          gdformat --check scripts tests/godot
+          gdlint scripts tests/godot
+
+      - name: Load and sanity-check pinned versions
+        run: |
+          set -euo pipefail
+          source tools/versions.env
+          [[ "$GODOT_VERSION" == "4.8-stable" ]]
+          [[ "$GODOT_EXPORT_TEMPLATES_VERSION" == "$GODOT_VERSION" ]]
+          [[ "$ANDROID_BUILD_TOOLS" == "36.1.0" ]]
+          [[ "$ANDROID_TARGET_SDK" == "36" ]]
+          [[ "$JAVA_MAJOR_VERSION" == "17" ]]
+          {
+            printf 'GODOT_VERSION=%s\n' "$GODOT_VERSION"
+            printf 'GODOT_EXPORT_TEMPLATES_VERSION=%s\n' "$GODOT_EXPORT_TEMPLATES_VERSION"
+            printf 'GODOT_SHA512_SUMS_SHA256=%s\n' "$GODOT_SHA512_SUMS_SHA256"
+            printf 'ANDROID_TARGET_SDK=%s\n' "$ANDROID_TARGET_SDK"
+            printf 'ANDROID_BUILD_TOOLS=%s\n' "$ANDROID_BUILD_TOOLS"
+            printf 'ANDROID_NDK_VERSION=%s\n' "$ANDROID_NDK_VERSION"
+            printf 'ANDROID_CMAKE_VERSION=%s\n' "$ANDROID_CMAKE_VERSION"
+            printf 'JAVA_MAJOR_VERSION=%s\n' "$JAVA_MAJOR_VERSION"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android command-line tools and platform tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: "15859902"
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install and verify Godot-compatible Android SDK packages
+        run: |
+          set -euo pipefail
+          source tools/versions.env
+          sdkmanager --install \
+            "platforms;android-${ANDROID_TARGET_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "cmake;${ANDROID_CMAKE_VERSION}"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/platforms/android-${ANDROID_TARGET_SDK}"
+          test -x "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+          test -x "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt"
+          test -d "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}"
+          test -d "$ANDROID_HOME/cmake/${ANDROID_CMAKE_VERSION}"
+          java -version
+          sdkmanager --list_installed
+
+      - name: Download official Godot 4.8-stable assets and verify checksums
+        run: bash tools/ci/install_official_godot.sh
+
+      - name: Import project with official Godot 4.8-stable
+        run: >-
+          "$GODOT_BIN" --headless --editor --path . --quit
+
+      - name: Smoke-test the main scene for 120 frames
+        run: >-
+          "$GODOT_BIN" --headless --path . --quit-after 120
+
+      - name: Run all seven Godot test suites
+        run: |
+          set -euo pipefail
+          for suite in \
+            building_crafting \
+            farming_animals \
+            graphics_quality_manager \
+            inventory_system \
+            player_gameplay \
+            save_manager \
+            world_foundation; do
+            echo "::group::Godot suite: ${suite}"
+            "$GODOT_BIN" --headless --path . -s "res://tests/godot/test_${suite}.gd"
+            echo "::endgroup::"
+          done
+
+      - name: Capture a rendered main-scene screenshot under Xvfb when supported
+        id: screenshot
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          echo "captured=false" >> "$GITHUB_OUTPUT"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends xvfb mesa-vulkan-drivers
+          mkdir -p "$RUNNER_TEMP/solarworld-frames"
+          if [[ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]]; then
+            export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          fi
+          set +e
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x900x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 GODOT_SILENCE_ROOT_WARNING=1 \
+            "$GODOT_BIN" --path "$GITHUB_WORKSPACE" \
+              --write-movie "$RUNNER_TEMP/solarworld-frames/main.png" \
+              --fixed-fps 30 --quit-after 120
+          capture_status=$?
+          set -e
+          frame="$(find "$RUNNER_TEMP/solarworld-frames" -maxdepth 1 -type f -name 'main*.png' -printf '%f\n' | sort | tail -n 1)"
+          if [[ "$capture_status" -eq 0 && -n "$frame" && -s "$RUNNER_TEMP/solarworld-frames/$frame" ]]; then
+            cp "$RUNNER_TEMP/solarworld-frames/$frame" "$RUNNER_TEMP/solarworld-main-scene.png"
+            file "$RUNNER_TEMP/solarworld-main-scene.png"
+            echo "captured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No rendered screenshot was produced (Godot exit ${capture_status}); the headless smoke and test results remain authoritative."
+          fi
+
+      - name: Export debug APK with official Godot 4.8-stable
+        run: >-
+          "$GODOT_BIN" --headless --path . --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk
+
+      - name: Verify Android APK structure, signature, package ID, and ABI
+        run: bash tools/ci/verify_android_apk.sh
+
+      - name: Upload verified Android debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-android-debug-apk-${{ github.sha }}
+          path: build/android/solarworld-mobile-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload rendered screenshot if capture succeeded
+        if: steps.screenshot.outputs.captured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-main-scene-screenshot-${{ github.sha }}
+          path: ${{ runner.temp }}/solarworld-main-scene.png
+          if-no-files-found: error
+          retention-days: 14
