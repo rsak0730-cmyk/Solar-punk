@@ -99,6 +99,7 @@ launch_app
 sleep 12
 "${ADB[@]}" shell input keyevent KEYCODE_F5 # Godot's configured manual-save action.
 save_relative_path="$(find_save_file)"
+printf 'App-local save file: %s\n' "$save_relative_path"
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-before.json"
 
 # Toggle the camera to create a real dirty gameplay snapshot, then background the app.
@@ -113,8 +114,22 @@ import json
 import sys
 from pathlib import Path
 
-before = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["payload"]
-after = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["payload"]
+
+def read_snapshot(path: str) -> dict:
+    raw = Path(path).read_bytes()
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        print(
+            f"Could not parse save snapshot {path}: {error}; "
+            f"bytes={len(raw)} prefix={raw[:120]!r}",
+            file=sys.stderr,
+        )
+        raise
+
+
+before = read_snapshot(sys.argv[1])["payload"]
+after = read_snapshot(sys.argv[2])["payload"]
 before_camera = before["data"]["player"]["camera"]
 after_camera = after["data"]["player"]["camera"]
 assert before_camera["mode"] == "third_person", before_camera
@@ -139,8 +154,22 @@ import json
 import sys
 from pathlib import Path
 
-paused = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["payload"]["data"]
-reloaded = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["payload"]["data"]
+
+def read_snapshot(path: str) -> dict:
+    raw = Path(path).read_bytes()
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        print(
+            f"Could not parse save snapshot {path}: {error}; "
+            f"bytes={len(raw)} prefix={raw[:120]!r}",
+            file=sys.stderr,
+        )
+        raise
+
+
+paused = read_snapshot(sys.argv[1])["payload"]["data"]
+reloaded = read_snapshot(sys.argv[2])["payload"]["data"]
 assert reloaded["player"]["camera"]["mode"] == paused["player"]["camera"]["mode"]
 print("Offline cold relaunch restored the pause-saved player camera state.")
 PY
