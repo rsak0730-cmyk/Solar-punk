@@ -125,16 +125,36 @@ PY
 }
 
 report_missing_save() {
-  echo "The app-local slot 1 save was not created after the keyboard shortcut and Save-button tap." >&2
-  echo "App-local directories:" >&2
-  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -maxdepth 4 -type d -print 2>&1 | head -n 80 >&2 || true
-  echo "Any slot 1 save paths:" >&2
-  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print 2>&1 | head -n 20 >&2 || true
+  local reason="$1"
+  echo "Save QA failed: $reason" >&2
+  echo "Slot 1 save-file search result:" >&2
+  "${ADB[@]}" shell run-as "$PACKAGE_ID" find . -type f -name slot_01.json -print 2>&1 | head -n 10 >&2 || true
+  local device_tree="/sdcard/solarworld-save-failure.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-save-failure.xml"
+  if "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+    && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1; then
+    echo "Visible Android accessibility labels after the save attempt:" >&2
+    python3 - "$host_tree" <<'PY' >&2
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = ET.parse(Path(sys.argv[1])).getroot()
+labels = [
+    (node.attrib.get("text", ""), node.attrib.get("content-desc", ""))
+    for node in root.iter("node")
+    if node.attrib.get("text") or node.attrib.get("content-desc")
+]
+print(labels[:60])
+PY
+  else
+    echo "Android UIAutomator could not dump the save-screen accessibility tree." >&2
+  fi
   local app_pid
   app_pid="$("${ADB[@]}" shell pidof "$PACKAGE_ID" | tr -d '\r' | awk '{print $1}')"
   if [[ -n "$app_pid" ]]; then
     echo "Recent application warnings/errors for PID $app_pid:" >&2
-    "${ADB[@]}" logcat -d --pid "$app_pid" -t 300 '*:W' 2>&1 | tail -n 50 >&2 || true
+    "${ADB[@]}" logcat -d --pid "$app_pid" -t 300 '*:W' 2>&1 | tail -n 30 >&2 || true
   fi
 }
 
@@ -151,8 +171,12 @@ sleep 12
 "${ADB[@]}" shell input keyevent KEYCODE_F5 # Godot's configured manual-save action.
 if ! save_relative_path="$(find_save_file 5)"; then
   echo "F5 did not create the save; locating and tapping the on-screen Save button."
-  if ! tap_save_button || ! save_relative_path="$(find_save_file 15)"; then
-    report_missing_save
+  if ! tap_save_button; then
+    report_missing_save "Android's accessibility tree did not expose the Save button for tapping."
+    exit 1
+  fi
+  if ! save_relative_path="$(find_save_file 15)"; then
+    report_missing_save "the Save button was tapped, but slot_01.json did not appear."
     exit 1
   fi
 fi

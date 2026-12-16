@@ -157,6 +157,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("uiautomator dump --compressed", emulator_test)
         self.assertIn('node.attrib.get("text", "").strip() not in {"Save", "Save game"}', emulator_test)
         self.assertIn("Recent application warnings/errors for PID", emulator_test)
+        self.assertIn("Visible Android accessibility labels after the save attempt", emulator_test)
+        self.assertIn("the Save button was tapped, but slot_01.json did not appear.", emulator_test)
         self.assertIn("KEYCODE_C", emulator_test)
         self.assertIn("Save game", emulator_test)
         self.assertIn("slot_01.json", emulator_test)
