@@ -87,6 +87,7 @@ class ProjectContractTests(unittest.TestCase):
             "tests/godot/capture_m7_automation_panel.gd",
             "tools/ci/run_with_diagnostics.sh",
             "tools/ci/capture_android_emulator_diagnostics.sh",
+            "tools/ci/run_android_emulator_qa.sh",
             "tools/ci/test_android_emulator.sh",
             "tools/ci/verify_android_aab.sh",
             "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
@@ -113,9 +114,9 @@ class ProjectContractTests(unittest.TestCase):
 
     def test_android_compatibility_release_and_emulator_gates_are_wired(self) -> None:
         workflow = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
-        self.assertIn("reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731", workflow)
-        self.assertIn("target: google_apis_playstore", workflow)
-        self.assertIn("working-directory: ${{ github.workspace }}", workflow)
+        self.assertIn("run: bash tools/ci/run_android_emulator_qa.sh", workflow)
+        self.assertIn("id: android_emulator", workflow)
+        self.assertNotIn("reactivecircus/android-emulator-runner", workflow)
         self.assertIn("Export and verify the isolated Compatibility renderer APK", workflow)
         self.assertIn("verify_android_aab.sh", workflow)
         self.assertIn("run_with_diagnostics.sh", workflow)
@@ -123,7 +124,13 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("Upload Android emulator setup diagnostics", workflow)
         self.assertIn("Android emulator setup snapshot", workflow)
         self.assertIn("solarworld-android-emulator-setup-diagnostics-${{ github.sha }}", workflow)
-        self.assertIn("profile: pixel_6", workflow)
+        emulator_setup = (ROOT / "tools/ci/run_android_emulator_qa.sh").read_text(encoding="utf-8")
+        self.assertIn("API_LEVEL=35", emulator_setup)
+        self.assertIn("google_apis_playstore;x86_64", emulator_setup)
+        self.assertIn('"$SDKMANAGER_BIN" --install', emulator_setup)
+        self.assertIn("--device pixel_6", emulator_setup)
+        self.assertIn("sys.boot_completed", emulator_setup)
+        self.assertIn("test_android_emulator.sh", emulator_setup)
         self.assertIn("solarworld-ci-temporary-release.jks", workflow)
         versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
         self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)

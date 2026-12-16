@@ -80,13 +80,20 @@ capture() {
     fi
   done
 
-  capture bash -c "ps -ef | grep -E '[e]mulator|[q]emu' || true"
+  capture bash -c 'ps -eo pid,ppid,comm | grep -E "emulator|qemu" || true'
+  emulator_log="$RUNNER_TEMP/solarworld-android-emulator-startup.log"
+  if [[ -s "$emulator_log" ]]; then
+    printf '\n--- Android emulator startup log ---\n'
+    capture tail -n 100 "$emulator_log"
+  else
+    printf '\nThe emulator launcher did not create %s.\n' "$emulator_log"
+  fi
   runtime_log="$RUNNER_TEMP/solarworld-android-emulator-runtime.log"
   if [[ -s "$runtime_log" ]]; then
-    printf '\n--- Emulator test-script diagnostic log ---\n'
-    capture tail -n 100 "$runtime_log"
+    printf '\n--- Emulator QA runtime log ---\n'
+    capture tail -n 120 "$runtime_log"
   else
-    printf '\nThe emulator runtime script did not create %s.\n' "$runtime_log"
+    printf '\nThe emulator QA script did not create %s.\n' "$runtime_log"
   fi
 } 2>&1 | tee "$OUTPUT"
 

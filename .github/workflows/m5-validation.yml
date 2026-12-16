@@ -495,19 +495,8 @@ jobs:
 
       - name: Install and exercise both APKs offline on Android API 35
         id: android_emulator
-        uses: reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731 # v2.38.0
-        with:
-          api-level: 35
-          target: google_apis_playstore
-          arch: x86_64
-          profile: pixel_6
-          emulator-boot-timeout: 600
-          disable-linux-hw-accel: auto
-          enable-hw-keyboard: true
-          working-directory: ${{ github.workspace }}
-          script: >-
-            bash tools/ci/run_with_diagnostics.sh android-emulator-runtime
-            bash tools/ci/test_android_emulator.sh
+        timeout-minutes: 30
+        run: bash tools/ci/run_android_emulator_qa.sh
 
       - name: Surface Android emulator QA failure details
         if: failure() && steps.android_emulator.outcome == 'failure'
