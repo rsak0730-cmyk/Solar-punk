@@ -121,6 +121,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("run_with_diagnostics.sh", workflow)
         self.assertIn("Surface Android emulator QA failure details", workflow)
         self.assertIn("Upload Android emulator setup diagnostics", workflow)
+        self.assertIn("Android emulator setup snapshot", workflow)
         self.assertIn("solarworld-android-emulator-setup-diagnostics-${{ github.sha }}", workflow)
         self.assertIn("profile: pixel_6", workflow)
         self.assertIn("solarworld-ci-temporary-release.jks", workflow)
