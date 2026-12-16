@@ -48,6 +48,7 @@ var _build_button: Button
 var _craft_button: Button
 var _farm_button: Button
 var _farm_panel: PanelContainer
+var _farm_action_grid: GridContainer
 var _farm_status_label: Label
 var _farm_crop_option: OptionButton
 var _farm_soil_option: OptionButton
@@ -418,6 +419,7 @@ func _build_farm_panel(root: Control) -> void:
 	_farm_soil_option.item_selected.connect(_on_farm_soil_option_selected)
 	layout.add_child(_farm_soil_option)
 	var action_grid := GridContainer.new()
+	_farm_action_grid = action_grid
 	action_grid.columns = 2
 	action_grid.add_theme_constant_override("h_separation", 7)
 	action_grid.add_theme_constant_override("v_separation", 7)
@@ -456,7 +458,7 @@ func _add_farm_action(
 	button.text = label
 	button.custom_minimum_size = Vector2(0.0, 46.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_size_override("font_size", 13)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -534,7 +536,7 @@ func _layout_responsive_ui() -> void:
 	if viewport_size.y - safe.y - safe.w < 520.0:
 		panel_top = safe.y + maxf(190.0, viewport_size.y * 0.34)
 		panel_bottom = -safe.w - 54.0
-	for panel in [_build_panel, _craft_panel, _farm_panel]:
+	for panel in [_build_panel, _craft_panel]:
 		if not is_instance_valid(panel):
 			continue
 		panel.offset_left = -panel_width - safe.z - 16.0
@@ -542,6 +544,17 @@ func _layout_responsive_ui() -> void:
 		panel.offset_right = -safe.z - 16.0
 		panel.offset_bottom = panel_bottom
 		panel.custom_minimum_size = Vector2(0.0, panel.custom_minimum_size.y)
+	if is_instance_valid(_farm_panel):
+		var farm_panel_width: float = minf(480.0, available_width)
+		_farm_panel.offset_left = -farm_panel_width - safe.z - 16.0
+		_farm_panel.offset_top = panel_top
+		_farm_panel.offset_right = -safe.z - 16.0
+		_farm_panel.offset_bottom = panel_bottom
+		_farm_panel.custom_minimum_size = Vector2(
+			farm_panel_width, _farm_panel.custom_minimum_size.y
+		)
+	if is_instance_valid(_farm_action_grid):
+		_farm_action_grid.columns = 1 if compact else 2
 	var prompt_width: float = minf(540.0, available_width)
 	_prompt_panel.offset_left = -prompt_width * 0.5
 	_prompt_panel.offset_right = prompt_width * 0.5

@@ -67,7 +67,7 @@ func _capture_visuals() -> void:
 			animal.set_process(false)
 			animal.set_physics_process(false)
 			var animal_local: Vector3 = island.to_local(animal.global_position)
-			var player_local: Vector3 = animal_local + Vector3(-2.0, 0.0, 2.2)
+			var player_local: Vector3 = animal_local + Vector3(-2.0, 0.0, -2.2)
 			player_local.y = island.get_surface_height(player_local.x, player_local.z) + 0.12
 			player.global_position = island.to_global(player_local)
 			player.velocity = Vector3.ZERO
@@ -82,7 +82,7 @@ func _capture_visuals() -> void:
 				await process_frame
 				camera_manager.set_process(false)
 				camera_manager.camera.global_position = (
-					animal.global_position + Vector3(4.8, 4.2, 6.0)
+					animal.global_position + Vector3(4.8, 4.2, -6.0)
 				)
 				camera_manager.camera.look_at(
 					animal.global_position + Vector3.UP * 0.55, Vector3.UP

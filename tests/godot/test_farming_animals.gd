@@ -89,7 +89,7 @@ func _run_tests() -> void:
 	_connect_farm_ui()
 	await process_frame
 	_test_definition_catalogues()
-	_test_farm_panel_responsiveness()
+	await _test_farm_panel_responsiveness()
 	var starter_result: Dictionary = _farming.claim_starter_pack()
 	_check(
 		bool(starter_result.get("ok", false)),
@@ -210,6 +210,8 @@ func _test_farm_panel_responsiveness() -> void:
 	_check(InputMap.has_action("farm_panel"), "Farm panel exposes a keyboard input action")
 	_hud.update_farming_state(_farming.get_current_state())
 	_hud.show_farm_panel(true)
+	await process_frame
+	_hud._layout_responsive_ui()
 	_check(
 		(
 			_hud._farm_panel.visible
@@ -227,9 +229,16 @@ func _test_farm_panel_responsiveness() -> void:
 	_hud._on_farm_crop_option_selected(_find_crop_option(SUNBEAN_ID))
 	_hud.show_farm_panel(false)
 	_hud._layout_responsive_ui()
+	var viewport_size: Vector2 = _hud.get_viewport().get_visible_rect().size
+	var farm_panel_rect: Rect2 = _hud._farm_panel.get_global_rect()
 	_check(
-		_hud._farm_panel.offset_left < _hud._farm_panel.offset_right,
-		"responsive farm panel geometry remains within a valid viewport rectangle"
+		(
+			farm_panel_rect.position.x >= 0.0
+			and farm_panel_rect.end.x <= viewport_size.x
+			and farm_panel_rect.position.y >= 0.0
+			and farm_panel_rect.end.y <= viewport_size.y
+		),
+		"responsive farm panel remains fully inside the rendered viewport"
 	)
 
 
