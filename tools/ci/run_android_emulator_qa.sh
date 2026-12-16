@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/tools/versions.env"
@@ -17,6 +17,8 @@ ADB_BIN="$ANDROID_HOME/platform-tools/adb"
 LOG="$RUNNER_TEMP/solarworld-android-emulator-runtime.log"
 EMULATOR_LOG="$RUNNER_TEMP/solarworld-android-emulator-startup.log"
 EMULATOR_PID=""
+FAILED_COMMAND=""
+FAILED_STATUS=0
 
 mkdir -p "$RUNNER_TEMP"
 : > "$LOG"
@@ -25,7 +27,7 @@ exec > >(tee -a "$LOG") 2>&1
 
 cleanup() {
   local status=$?
-  trap - EXIT
+  trap - EXIT ERR
   if [[ -n "$EMULATOR_PID" ]]; then
     "$ADB_BIN" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
     for _ in $(seq 1 15); do
@@ -39,13 +41,34 @@ cleanup() {
     fi
     wait "$EMULATOR_PID" 2>/dev/null || true
   fi
-  if [[ "$status" -ne 0 && -s "$EMULATOR_LOG" ]]; then
-    printf '\n--- Android emulator startup log (tail) ---\n'
-    tail -n 160 "$EMULATOR_LOG"
+  if [[ "$status" -ne 0 ]]; then
+    if [[ "$FAILED_STATUS" -eq 0 ]]; then
+      FAILED_STATUS="$status"
+    fi
+    if [[ -z "$FAILED_COMMAND" ]]; then
+      FAILED_COMMAND="script exit or signal"
+    fi
+    if [[ -s "$EMULATOR_LOG" ]]; then
+      printf '\n--- Android emulator startup diagnostics ---\n'
+      grep -Ei 'FATAL|PANIC|ERROR|failed|offline|not found|boot completed|KVM' "$EMULATOR_LOG" \
+        | tail -n 40 || true
+    fi
+    printf 'Android emulator QA failed with exit status %s at command: %s\n' \
+      "$FAILED_STATUS" "${FAILED_COMMAND:-unknown}"
   fi
   exit "$status"
 }
+
+on_error() {
+  FAILED_STATUS="$1"
+  FAILED_COMMAND="$2"
+  printf 'Android emulator QA command failed (exit %s): %s\n' \
+    "$FAILED_STATUS" "$FAILED_COMMAND" >&2
+  exit "$FAILED_STATUS"
+}
+
 trap cleanup EXIT
+trap 'on_error "$?" "$BASH_COMMAND"' ERR
 
 if [[ -z "$SDKMANAGER_BIN" || -z "$AVDMANAGER_BIN" || ! -x "$ADB_BIN" ]]; then
   echo "Android SDK tools are incomplete: sdkmanager='$SDKMANAGER_BIN', avdmanager='$AVDMANAGER_BIN', adb='$ADB_BIN'." >&2
@@ -95,9 +118,11 @@ set_avd_property() {
 }
 set_avd_property hw.keyboard yes
 set_avd_property hw.cpu.ncore 2
+set_avd_property PlayStore.enabled yes
 printf 'AVD configuration: %s\n' "$AVD_CONFIG"
-grep -E '^(avd\.ini\.displayname|hw\.keyboard|hw\.cpu\.ncore|hw\.device\.name|hw\.device\.manufacturer)=' "$AVD_CONFIG" || true
+grep -E '^(avd\.ini\.displayname|hw\.keyboard|hw\.cpu\.ncore|hw\.device\.name|hw\.device\.manufacturer|PlayStore\.enabled)=' "$AVD_CONFIG" || true
 
+"$ADB_BIN" start-server
 EMULATOR_ARGS=(
   -avd "$AVD_NAME"
   -port 5554
@@ -118,25 +143,45 @@ EMULATOR_PID=$!
 printf 'Started emulator process %s.\n' "$EMULATOR_PID"
 
 booted=false
-for _ in $(seq 1 300); do
-  if [[ "$("$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == "1" ]]; then
-    booted=true
-    break
+for attempt in $(seq 1 300); do
+  device_state="$("$ADB_BIN" devices | awk -v serial="$SERIAL" '$1 == serial { print $2; exit }' || true)"
+  boot_completed=""
+  if [[ "$device_state" == "device" ]]; then
+    boot_completed="$("$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  fi
+  if [[ "$device_state" == "device" && "$boot_completed" == "1" ]]; then
+    sleep 5
+    stable_state="$("$ADB_BIN" devices | awk -v serial="$SERIAL" '$1 == serial { print $2; exit }' || true)"
+    stable_boot="$("$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+    if [[ "$stable_state" == "device" && "$stable_boot" == "1" ]]; then
+      booted=true
+      break
+    fi
+    printf 'Emulator ADB did not remain stable after boot (state=%s, boot_completed=%s).\n' \
+      "${stable_state:-missing}" "${stable_boot:-unavailable}"
   fi
   if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
     echo 'The Android emulator process exited before boot completed.' >&2
     exit 1
   fi
+  if (( attempt % 15 == 0 )); then
+    printf 'Waiting for Android API %s emulator boot; state=%s, boot_completed=%s.\n' \
+      "$API_LEVEL" "${device_state:-missing}" "${boot_completed:-unavailable}"
+  fi
   sleep 2
 done
 if [[ "$booted" != true ]]; then
-  echo 'The Android API 35 emulator did not finish booting within 600 seconds.' >&2
+  echo 'The Android API 35 emulator did not remain online with boot_completed=1 within 600 seconds.' >&2
   exit 1
 fi
 
-printf 'Android emulator booted: API %s; ABI list: %s\n' \
-  "$API_LEVEL" \
-  "$("$ADB_BIN" -s "$SERIAL" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+abi_list="$("$ADB_BIN" -s "$SERIAL" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+printf 'Android emulator booted: API %s; ABI list: %s\n' "$API_LEVEL" "$abi_list"
+if [[ ",$abi_list," != *",x86_64,"* ]]; then
+  echo "The emulator did not advertise x86_64 compatibility: $abi_list" >&2
+  exit 1
+fi
+"$ADB_BIN" devices -l
 "$ADB_BIN" -s "$SERIAL" shell input keyevent 82
 "$ADB_BIN" -s "$SERIAL" shell settings put global window_animation_scale 0.0
 "$ADB_BIN" -s "$SERIAL" shell settings put global transition_animation_scale 0.0
