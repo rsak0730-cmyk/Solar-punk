@@ -24,7 +24,7 @@ The current-reference register confirms transport drones and broad automation, l
    - The Fishing Drone collects one location-specific catch into real cargo and then transfers it to an installed depot.
 3. **Persistent transport and scheduling**
    - Adds one configurable job per placed drone: compatible finite source, Resource Depot destination, optional item filter, priority, interval, enabled/paused state, phase, progress, status and bounded cargo.
-   - Transport drones extract only from existing `HarvestableResourceNode` state. Fishing drones use a `FishingSpot`. Job order is stable by priority then structure ID, and routes require both endpoint ranges and network power.
+   - Transport drones extract only from existing `HarvestableResourceNode` state. Fishing drones use a `FishingSpot`. Jobs run by ascending numeric priority, then ascending stable structure ID; routes require both endpoint ranges and network power.
    - Real source stock and cargo move through inventory transactions. Pause, power loss, range failure, source/filter failure and destination capacity preserve the appropriate progress, source stock and cargo. Drone visuals move between endpoints and retain their in-flight position while paused or without power.
    - A powered sprinkler waters at most one nearest eligible crop per interval, requires one finite cistern unit, and uses stable plot-ID tie-breaking for equal-distance candidates. It does not water an empty, wet, or out-of-range plot.
    - A depot with contents or referenced routes, and a drone with cargo or a configured job, fail structure-removal preflight.

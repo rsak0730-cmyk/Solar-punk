@@ -404,3 +404,93 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      - name: Export and verify the isolated Compatibility renderer APK
+        run: |
+          set -euo pipefail
+          python3 tools/export_android.py \
+            --renderer compatibility \
+            --configuration debug \
+            --godot "$GODOT_BIN"
+          bash tools/ci/verify_android_apk.sh build/android/solarworld-compatibility-debug.apk
+
+      - name: Export and verify x86_64 QA APKs for the hosted emulator
+        run: |
+          set -euo pipefail
+          python3 tools/export_android.py \
+            --renderer mobile \
+            --configuration debug \
+            --abi x86_64 \
+            --godot "$GODOT_BIN"
+          bash tools/ci/verify_android_apk.sh \
+            build/android/solarworld-mobile-x86_64-debug.apk x86_64
+          python3 tools/export_android.py \
+            --renderer compatibility \
+            --configuration debug \
+            --abi x86_64 \
+            --godot "$GODOT_BIN"
+          bash tools/ci/verify_android_apk.sh \
+            build/android/solarworld-compatibility-x86_64-debug.apk x86_64
+
+      - name: Download and checksum the pinned Android App Bundle validator
+        run: |
+          set -euo pipefail
+          source tools/versions.env
+          bundletool="$RUNNER_TEMP/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          curl --fail --location --silent --show-error \
+            "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar" \
+            --output "$bundletool"
+          printf '%s  %s\n' "$BUNDLETOOL_SHA256" "$bundletool" | sha256sum --check
+          printf 'BUNDLETOOL_JAR=%s\n' "$bundletool" >> "$GITHUB_ENV"
+
+      - name: Export and verify a release AAB with a temporary CI signing key
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/solarworld-ci-temporary-release.jks"
+          keystore_password="$(openssl rand -hex 24)"
+          key_alias='solarworld-ci-qa'
+          trap 'rm -f "$keystore"' EXIT
+          keytool -genkeypair -noprompt -storetype JKS \
+            -keystore "$keystore" \
+            -storepass "$keystore_password" \
+            -keypass "$keystore_password" \
+            -alias "$key_alias" \
+            -keyalg RSA -keysize 2048 -validity 7 \
+            -dname 'CN=SolarWorld CI Temporary QA, OU=Packaging Validation, O=SolarWorld, C=IN'
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$key_alias"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$keystore_password"
+          python3 tools/export_android.py \
+            --renderer mobile \
+            --configuration release \
+            --godot "$GODOT_BIN"
+          bash tools/ci/verify_android_aab.sh build/android/solarworld-mobile-release.aab
+
+      - name: Enable KVM permissions when exposed by the hosted runner
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+              echo 'KVM is accessible; the emulator action will use hardware acceleration.'
+            else
+              echo 'KVM exists but is not accessible; the emulator action will use its software fallback.'
+            fi
+          else
+            echo 'This standard hosted runner exposes no /dev/kvm; the emulator action will use its software fallback.'
+          fi
+
+      - name: Install and exercise both APKs offline on Android API 35
+        uses: reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731 # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: auto
+          enable-hw-keyboard: true
+          script: bash tools/ci/test_android_emulator.sh

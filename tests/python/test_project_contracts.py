@@ -83,7 +83,10 @@ class ProjectContractTests(unittest.TestCase):
             "data/items/tide_fiber.tres",
             "tests/godot/test_automation_fishing.gd",
             "tests/godot/automation_panel_draft_test.gd",
+            "tests/godot/automation_priority_test.gd",
             "tests/godot/capture_m7_automation_panel.gd",
+            "tools/ci/test_android_emulator.sh",
+            "tools/ci/verify_android_aab.sh",
             "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
         )
         for relative_path in required:
@@ -104,6 +107,42 @@ class ProjectContractTests(unittest.TestCase):
         )
         self.assertIn("not parity claims", milestone)
         self.assertIn("Automation and Fishing", milestone)
+        self.assertIn("ascending numeric priority", milestone)
+
+    def test_android_compatibility_release_and_emulator_gates_are_wired(self) -> None:
+        workflow = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
+        self.assertIn("reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731", workflow)
+        self.assertIn("target: google_apis_playstore", workflow)
+        self.assertIn("Export and verify the isolated Compatibility renderer APK", workflow)
+        self.assertIn("verify_android_aab.sh", workflow)
+        self.assertIn("solarworld-ci-temporary-release.jks", workflow)
+        versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
+        self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)
+        self.assertIn("BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29", versions)
+        aab_verifier = (ROOT / "tools/ci/verify_android_aab.sh").read_text(encoding="utf-8")
+        self.assertIn("java -jar", aab_verifier)
+        self.assertIn("validate --bundle", aab_verifier)
+        self.assertIn("jarsigner -verify", aab_verifier)
+        emulator_test = (ROOT / "tools/ci/test_android_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn("airplane_mode_on", emulator_test)
+        self.assertIn("enabled_accessibility_services", emulator_test)
+        self.assertIn("KEYCODE_F8", emulator_test)
+        self.assertNotIn("input keyevent 141", emulator_test)
+        self.assertIn("solarworld-mobile-x86_64-debug.apk", emulator_test)
+        self.assertIn("slot_01.json", emulator_test)
+        exporter = (ROOT / "tools/export_android.py").read_text(encoding="utf-8")
+        self.assertIn('"--abi", choices=SUPPORTED_ABIS', exporter)
+        self.assertIn("--abi x86_64", workflow)
+
+    def test_android_abi_override_is_isolated_to_the_temporary_presets(self) -> None:
+        original = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+        x86_64 = export_android.replace_android_architecture(original, "x86_64")
+        self.assertEqual(original.count("architectures/arm64-v8a=true"), 2)
+        self.assertEqual(x86_64.count("architectures/arm64-v8a=true"), 0)
+        self.assertEqual(x86_64.count("architectures/x86_64=true"), 2)
+        self.assertIn("architectures/arm64-v8a=true", original)
+        with self.assertRaises(ValueError):
+            export_android.replace_android_architecture(original, "armeabi-v7a")
 
     def test_mobile_renderer_variant_is_isolated_setting(self) -> None:
         original = (ROOT / "project.godot").read_text(encoding="utf-8")

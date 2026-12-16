@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/tools/versions.env"
+PACKAGE_ID="com.solarworld.game"
+DEBUG_APK="$ROOT/build/android/solarworld-mobile-x86_64-debug.apk"
+COMPATIBILITY_APK="$ROOT/build/android/solarworld-compatibility-x86_64-debug.apk"
+SERIAL="${ANDROID_SERIAL:-emulator-5554}"
+ADB_BIN="$ANDROID_HOME/platform-tools/adb"
+ADB=("$ADB_BIN" -s "$SERIAL")
+RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+
+for artifact in "$DEBUG_APK" "$COMPATIBILITY_APK"; do
+  if [[ ! -s "$artifact" ]]; then
+    echo "Required emulator-test APK is missing: $artifact" >&2
+    exit 1
+  fi
+done
+
+"${ADB[@]}" wait-for-device
+for _ in $(seq 1 180); do
+  if [[ "$("${ADB[@]}" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then
+    break
+  fi
+  sleep 1
+done
+if [[ "$("${ADB[@]}" shell getprop sys.boot_completed | tr -d '\r')" != "1" ]]; then
+  echo "Android emulator did not finish booting." >&2
+  exit 1
+fi
+abi_list="$("${ADB[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+printf 'Emulator API: %s\nEmulator ABI list: %s\n' \
+  "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" "$abi_list"
+if [[ ",$abi_list," != *",x86_64,"* ]]; then
+  echo "The emulator image does not advertise x86_64 compatibility for the QA APK." >&2
+  exit 1
+fi
+
+apk_permissions="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump permissions "$DEBUG_APK")"
+printf '%s\n' "$apk_permissions"
+if grep -Fq "android.permission.INTERNET" <<<"$apk_permissions"; then
+  echo "The offline-first Android APK unexpectedly requests Internet permission." >&2
+  exit 1
+fi
+
+"${ADB[@]}" install -r "$DEBUG_APK"
+"${ADB[@]}" shell settings put global airplane_mode_on 1
+"${ADB[@]}" shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
+"${ADB[@]}" shell svc wifi disable >/dev/null 2>&1 || true
+"${ADB[@]}" shell svc data disable >/dev/null 2>&1 || true
+if [[ "$("${ADB[@]}" shell settings get global airplane_mode_on | tr -d '\r')" != "1" ]]; then
+  echo "Android airplane mode could not be enabled for the offline launch test." >&2
+  exit 1
+fi
+
+wait_for_app() {
+  for _ in $(seq 1 90); do
+    if "${ADB[@]}" shell pidof "$PACKAGE_ID" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  "${ADB[@]}" logcat -d -t 250 > "$RUNNER_TEMP/solarworld-android-startup.log"
+  cat "$RUNNER_TEMP/solarworld-android-startup.log" >&2
+  echo "SolarWorld did not remain running on the Android emulator." >&2
+  return 1
+}
+
+launch_app() {
+  "${ADB[@]}" shell monkey -p "$PACKAGE_ID" -c android.intent.category.LAUNCHER 1
+  wait_for_app
+}
+
+find_save_file() {
+  for _ in $(seq 1 30); do
+    local path
+    path="$("${ADB[@]}" shell run-as "$PACKAGE_ID" sh -c \
+      'find . -type f -path "*/saves/slot_01.json" -print -quit' 2>/dev/null | tr -d '\r')"
+    if [[ -n "$path" ]]; then
+      printf '%s\n' "$path"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "The app-local slot 1 save was not created." >&2
+  return 1
+}
+
+copy_save_file() {
+  local path="$1"
+  local destination="$2"
+  "${ADB[@]}" exec-out run-as "$PACKAGE_ID" cat "$path" > "$destination"
+  test -s "$destination"
+}
+
+"${ADB[@]}" logcat -c
+launch_app
+sleep 12
+"${ADB[@]}" shell input keyevent KEYCODE_F5 # Godot's configured manual-save action.
+save_relative_path="$(find_save_file)"
+copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-before.json"
+
+# Toggle the camera to create a real dirty gameplay snapshot, then background the app.
+"${ADB[@]}" shell input keyevent KEYCODE_C # Configured camera_toggle action.
+sleep 2
+"${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
+sleep 3
+copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-pause.json"
+python3 - "$RUNNER_TEMP/solarworld-offline-save-before.json" \
+  "$RUNNER_TEMP/solarworld-offline-save-after-pause.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+before = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["payload"]
+after = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["payload"]
+before_camera = before["data"]["player"]["camera"]
+after_camera = after["data"]["player"]["camera"]
+assert before_camera["mode"] == "third_person", before_camera
+assert after_camera["mode"] == "first_person", after_camera
+assert after["saved_at_unix"] > before["saved_at_unix"], (before, after)
+print(
+    "Offline launch/save and Android pause-save passed; camera state changed from "
+    f"{before_camera['mode']} to {after_camera['mode']} and the saved timestamp advanced."
+)
+PY
+
+# Force-stop and cold-relaunch while airplane mode remains enabled; manual save confirms restore.
+"${ADB[@]}" shell am force-stop "$PACKAGE_ID"
+launch_app
+sleep 10
+"${ADB[@]}" shell input keyevent KEYCODE_F5
+sleep 2
+copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json"
+python3 - "$RUNNER_TEMP/solarworld-offline-save-after-pause.json" \
+  "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+paused = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["payload"]["data"]
+reloaded = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["payload"]["data"]
+assert reloaded["player"]["camera"]["mode"] == paused["player"]["camera"]["mode"]
+print("Offline cold relaunch restored the pause-saved player camera state.")
+PY
+
+# Use the Google Play emulator image's TalkBack service and inspect the real Android accessibility tree.
+talkback_package="com.google.android.marvin.talkback"
+talkback_component="$talkback_package/com.google.android.marvin.talkback.TalkBackService"
+if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$talkback_package"; then
+  "${ADB[@]}" shell pm install-existing --user 0 "$talkback_package" >/dev/null 2>&1 || true
+fi
+if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$talkback_package"; then
+  "${ADB[@]}" shell pm list packages | grep -i 'talkback\|accessibility' || true
+  echo "The Google Play emulator image does not provide the TalkBack package." >&2
+  exit 1
+fi
+"${ADB[@]}" shell settings put secure enabled_accessibility_services "$talkback_component"
+"${ADB[@]}" shell settings put secure accessibility_enabled 1
+"${ADB[@]}" shell settings put secure touch_exploration_enabled 1
+for _ in $(seq 1 30); do
+  enabled_services="$("${ADB[@]}" shell settings get secure enabled_accessibility_services | tr -d '\r')"
+  if [[ "$enabled_services" == *"$talkback_package"* ]]; then
+    break
+  fi
+  sleep 1
+done
+if [[ "$("${ADB[@]}" shell settings get secure accessibility_enabled | tr -d '\r')" != "1" \
+  || "$enabled_services" != *"$talkback_package"* ]]; then
+  "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
+  cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
+  echo "TalkBack did not become an enabled Android accessibility service." >&2
+  exit 1
+fi
+for _ in $(seq 1 30); do
+  "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
+  if grep -Fq "$talkback_package" "$RUNNER_TEMP/solarworld-accessibility-service.txt"; then
+    break
+  fi
+  sleep 1
+done
+if ! grep -Fq "$talkback_package" "$RUNNER_TEMP/solarworld-accessibility-service.txt"; then
+  cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
+  echo "Android AccessibilityManager did not report the enabled TalkBack service." >&2
+  exit 1
+fi
+launch_app
+sleep 8
+"${ADB[@]}" shell input keyevent KEYCODE_F8 # Godot's configured Automation-panel action.
+sleep 2
+"${ADB[@]}" shell uiautomator dump --compressed /sdcard/solarworld-accessibility.xml
+"${ADB[@]}" pull /sdcard/solarworld-accessibility.xml \
+  "$RUNNER_TEMP/solarworld-accessibility-tree.xml" >/dev/null
+python3 - "$RUNNER_TEMP/solarworld-accessibility-tree.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = ET.parse(Path(sys.argv[1])).getroot()
+values = [
+    value
+    for node in root.iter("node")
+    for value in (node.attrib.get("text", ""), node.attrib.get("content-desc", ""))
+    if value
+]
+required = (
+    "Automation and Fishing management",
+    "Close automation and fishing panel",
+    "Task interval in seconds",
+    "Task priority",
+    "Save route and schedule",
+)
+missing = [label for label in required if not any(label in value for value in values)]
+if missing:
+    print("Android accessibility tree values:", values)
+    raise SystemExit(f"TalkBack-facing controls are absent from the runtime tree: {missing}")
+print("TalkBack service exposed the M7 Automation panel and all tested control names in Android's runtime accessibility tree.")
+print("Runtime node labels:", " | ".join(values))
+PY
+
+# Restore the emulator's accessibility setting before testing the second renderer.
+"${ADB[@]}" shell settings put secure enabled_accessibility_services ""
+"${ADB[@]}" shell settings put secure accessibility_enabled 0
+"${ADB[@]}" shell settings put secure touch_exploration_enabled 0
+"${ADB[@]}" shell am force-stop "$PACKAGE_ID"
+"${ADB[@]}" install -r "$COMPATIBILITY_APK"
+"${ADB[@]}" logcat -c
+launch_app
+sleep 15
+if ! "${ADB[@]}" shell pidof "$PACKAGE_ID" >/dev/null 2>&1; then
+  "${ADB[@]}" logcat -d -t 1200 > "$RUNNER_TEMP/solarworld-compatibility-runtime.log"
+  cat "$RUNNER_TEMP/solarworld-compatibility-runtime.log" >&2
+  echo "The Compatibility APK did not stay running on the Android emulator." >&2
+  exit 1
+fi
+"${ADB[@]}" logcat -d -t 1200 > "$RUNNER_TEMP/solarworld-compatibility-runtime.log"
+if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV' "$RUNNER_TEMP/solarworld-compatibility-runtime.log"; then
+  cat "$RUNNER_TEMP/solarworld-compatibility-runtime.log" >&2
+  echo "The Compatibility renderer emitted an Android process-crash diagnostic." >&2
+  exit 1
+fi
+printf 'Offline x86_64 Mobile QA APK install/run, TalkBack runtime-tree assertions, pause/relaunch save/load, and x86_64 Compatibility APK install/run passed on Android API %s.\n' \
+  "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')"

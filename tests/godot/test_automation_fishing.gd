@@ -36,6 +36,7 @@ func _run_test() -> void:
 	_check(_catalog.load_default_definitions(), "automation building definitions load")
 	await _test_fishing_catalog_and_manual_collection()
 	_test_transport_round_trip_and_capacity_guard()
+	_test_automation_priority_ordering()
 	_test_fishing_drone_delivery()
 	_test_automated_sprinkler_water_and_power()
 	await _test_automation_panel_preserves_route_drafts()
@@ -512,6 +513,20 @@ func _test_transport_round_trip_and_capacity_guard() -> void:
 			and drone_visual.position.is_equal_approx(Vector3(0.0, 1.35, 0.0))
 		),
 		"clearing an empty drone task resets its visual to the structure's home position"
+	)
+
+
+func _test_automation_priority_ordering() -> void:
+	var priority_test := AutomationPriorityTest.new()
+	priority_test.run(
+		_island,
+		_energy_runtime,
+		_automation_runtime,
+		_transport_id,
+		_depot_id,
+		_solar_panel_id,
+		Callable(self, "_place_structure"),
+		Callable(self, "_check")
 	)
 
 

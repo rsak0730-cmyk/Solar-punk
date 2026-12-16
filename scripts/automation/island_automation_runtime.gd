@@ -434,7 +434,7 @@ func _run_job_steps(delta: float) -> bool:
 			var first_priority: int = int(first_job.get("priority", 0))
 			var second_priority: int = int(second_job.get("priority", 0))
 			return (
-				first_priority > second_priority
+				first_priority < second_priority
 				if first_priority != second_priority
 				else first_id < second_id
 			)
