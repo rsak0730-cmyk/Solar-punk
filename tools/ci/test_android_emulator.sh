@@ -123,48 +123,67 @@ tap_at_coordinates() {
   fi
 }
 
-dismiss_fullscreen_prompt() {
-  sleep 2 # Let Android finish displaying its one-time immersive-mode confirmation.
+dismiss_android_startup_prompts() {
   local device_tree="/sdcard/solarworld-system-ui.xml"
   local host_tree="$RUNNER_TEMP/solarworld-system-ui.xml"
-  if ! "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
-    || ! "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1; then
-    echo "Could not inspect the Android UI for a first-launch fullscreen prompt."
-    return 0
-  fi
-  local coordinates
-  coordinates="$(python3 - "$host_tree" <<'PY'
+  for _ in $(seq 1 4); do
+    sleep 1
+    if ! "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+      || ! "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1; then
+      echo "Could not inspect Android startup prompts."
+      return 0
+    fi
+    local prompt
+    if ! prompt="$(python3 - "$host_tree" <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 root = ET.parse(Path(sys.argv[1])).getroot()
-for node in root.iter("node"):
-    if node.attrib.get("text", "").strip() != "Got it":
-        continue
-    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-    if bounds:
-        left, top, right, bottom = (int(value) for value in bounds.groups())
-        print((left + right) // 2, (top + bottom) // 2)
-        break
+nodes = list(root.iter("node"))
+labels = [node.attrib.get("text", "").strip() for node in nodes]
+joined_labels = " ".join(labels).lower()
+if "accessibility suite" in joined_labels and "notification" in joined_labels:
+    actions = {"don't allow", "don’t allow"}
+    target = next((node for node in nodes if node.attrib.get("text", "").strip().lower() in actions), None)
+    prompt_kind = "talkback-notifications"
+else:
+    target = next((node for node in nodes if node.attrib.get("text", "").strip() == "Got it"), None)
+    prompt_kind = "fullscreen"
+if target is None:
+    raise SystemExit(0)
+bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", target.attrib.get("bounds", ""))
+if bounds is None:
+    print(f"System prompt action has no usable bounds: {target.attrib}", file=sys.stderr)
+    raise SystemExit(1)
+left, top, right, bottom = (int(value) for value in bounds.groups())
+print(prompt_kind, (left + right) // 2, (top + bottom) // 2)
 PY
-)"
-  if [[ -z "$coordinates" ]]; then
-    echo "No Android fullscreen confirmation prompt is present."
-    return 0
-  fi
-  local x y
-  read -r x y <<< "$coordinates"
-  printf 'Dismissing the Android fullscreen confirmation at %s,%s.\n' "$x" "$y"
-  tap_at_coordinates "$x" "$y"
-  sleep 1
+)"; then
+      return 1
+    fi
+    if [[ -z "$prompt" ]]; then
+      echo "No Android startup prompt remains."
+      return 0
+    fi
+    local prompt_kind x y
+    read -r prompt_kind x y <<< "$prompt"
+    if [[ "$prompt_kind" == "talkback-notifications" ]]; then
+      printf 'Dismissing the optional TalkBack notification permission prompt at %s,%s.\n' "$x" "$y"
+    else
+      printf 'Dismissing the Android fullscreen confirmation at %s,%s.\n' "$x" "$y"
+    fi
+    tap_at_coordinates "$x" "$y"
+  done
+  echo "Android startup prompts did not clear after four dismissals." >&2
+  return 1
 }
 
 launch_app() {
   "${ADB[@]}" shell monkey -p "$PACKAGE_ID" -c android.intent.category.LAUNCHER 1
   wait_for_app
-  dismiss_fullscreen_prompt
+  dismiss_android_startup_prompts
 }
 
 find_save_file() {
