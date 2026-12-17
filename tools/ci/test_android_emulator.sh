@@ -204,6 +204,25 @@ launch_app() {
   dismiss_android_startup_prompts
 }
 
+wait_for_accessible_game_hud() {
+  local device_tree="/sdcard/solarworld-game-ready.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-game-ready.xml"
+  for _ in $(seq 1 60); do
+    if "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+      && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1 \
+      && grep -Fq "Save game" "$host_tree"; then
+      echo "The SolarWorld HUD and accessible Save action are ready for TalkBack input."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "The SolarWorld HUD did not expose its accessible Save action within 60 seconds." >&2
+  if [[ -f "$host_tree" ]]; then
+    grep -oE 'Godot Engine|SolarWorld[^<]*|Save game[^<]*' "$host_tree" | head -n 10 >&2 || true
+  fi
+  return 1
+}
+
 find_save_file() {
   local attempts="${1:-30}"
   for _ in $(seq 1 "$attempts"); do
@@ -344,6 +363,7 @@ enable_talkback
 launch_app
 sleep 12
 dismiss_android_startup_prompts
+wait_for_accessible_game_hud
 if ! tap_accessible_control "Save game"; then
   report_missing_save "TalkBack's runtime tree did not expose the Save game control."
   exit 1
