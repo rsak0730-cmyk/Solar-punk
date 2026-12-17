@@ -245,6 +245,26 @@ PY
   tap_at_coordinates "$x" "$y"
 }
 
+wait_for_camera_mode() {
+  local expected_mode="$1"
+  local device_tree="/sdcard/solarworld-camera-mode.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-camera-mode.xml"
+  for _ in $(seq 1 30); do
+    if "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+      && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1 \
+      && grep -Fq "Camera: $expected_mode" "$host_tree"; then
+      printf 'Observed TalkBack UI camera mode: %s.\n' "$expected_mode"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "The Android UI did not report camera mode '$expected_mode'." >&2
+  if [[ -f "$host_tree" ]]; then
+    grep -oE 'Camera[^<]*' "$host_tree" | head -n 5 >&2 || true
+  fi
+  return 1
+}
+
 report_missing_save() {
   local reason="$1"
   echo "Save QA failed: $reason" >&2
@@ -304,7 +324,7 @@ copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-befor
 
 # Toggle the camera to create a real dirty gameplay snapshot, then background the app.
 tap_accessible_control "Camera view"
-sleep 2
+wait_for_camera_mode "First person"
 "${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
 sleep 3
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-pause.json"
@@ -345,8 +365,9 @@ PY
 "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
 launch_app
 sleep 10
-tap_accessible_control "Camera view" # Loaded first-person mode should toggle back to third-person.
-sleep 2
+wait_for_camera_mode "First person" # Cold relaunch should restore the paused first-person state.
+tap_accessible_control "Camera view" # Toggle the restored first-person mode back to third-person.
+wait_for_camera_mode "Third person"
 "${ADB[@]}" shell input keyevent KEYCODE_HOME
 sleep 3
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json"
