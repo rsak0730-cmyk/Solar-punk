@@ -84,13 +84,17 @@ class ProjectContractTests(unittest.TestCase):
             "tests/godot/test_automation_fishing.gd",
             "tests/godot/automation_panel_draft_test.gd",
             "tests/godot/automation_priority_test.gd",
+            "tests/godot/automation_long_session_test.gd",
             "tests/godot/capture_m7_automation_panel.gd",
             "tools/ci/run_with_diagnostics.sh",
             "tools/ci/capture_android_emulator_diagnostics.sh",
             "tools/ci/run_android_emulator_qa.sh",
+            "tools/ci/run_android_arm64_emulator_qa.sh",
             "tools/ci/test_android_emulator.sh",
             "tools/ci/test_android_release_apk.sh",
             "tools/ci/verify_android_aab.sh",
+            ".github/workflows/m7-arm64-emulator-probe.yml",
+            "docs/ANDROID_RELEASE_PROCESS.md",
             "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
         )
         for relative_path in required:
@@ -143,6 +147,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("run_with_diagnostics.sh", workflow)
         self.assertIn("Surface Android emulator QA failure details", workflow)
         self.assertIn("Upload Android emulator setup diagnostics", workflow)
+        self.assertIn("Upload Android emulator performance snapshots", workflow)
         self.assertIn("solarworld-android-emulator-runtime.log", workflow)
         self.assertIn("solarworld-android-emulator-setup-diagnostics-${{ github.sha }}", workflow)
         emulator_setup = (ROOT / "tools/ci/run_android_emulator_qa.sh").read_text(encoding="utf-8")
@@ -164,6 +169,10 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('shell pm uninstall "$PACKAGE_ID"', release_install)
         self.assertIn('shell monkey -p "$PACKAGE_ID"', release_install)
         self.assertIn('shell dumpsys activity activities', release_install)
+        self.assertIn("foreground soak", release_install)
+        self.assertIn("SOAK_SECONDS", release_install)
+        self.assertIn('shell dumpsys meminfo "$PACKAGE_ID"', release_install)
+        self.assertIn('shell dumpsys gfxinfo "$PACKAGE_ID"', release_install)
         versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
         self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)
         self.assertIn("BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29", versions)
@@ -197,9 +206,15 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("touch_exploration_enabled | tr -d", emulator_test)
         self.assertIn('input tap $x $y; sleep 0.12; input tap $x $y', emulator_test)
         self.assertIn("double-tap window", emulator_test)
-        enable_talkback_at = emulator_test.index("\nenable_talkback\n")
-        first_launch_at = emulator_test.index("\nlaunch_app\n", enable_talkback_at)
-        self.assertLess(enable_talkback_at, first_launch_at)
+        talkback_gate_at = emulator_test.index('if [[ "$ENABLE_TALKBACK" == "true" ]]')
+        first_launch_at = emulator_test.index("\nlaunch_app\n", talkback_gate_at)
+        self.assertLess(talkback_gate_at, first_launch_at)
+        self.assertIn("wait_for_resumed_activity", emulator_test)
+        self.assertIn('sleep "$SUSPEND_SECONDS"', emulator_test)
+        self.assertIn("capture_performance_snapshot", emulator_test)
+        self.assertIn('shell dumpsys meminfo "$PACKAGE_ID"', emulator_test)
+        self.assertIn('shell dumpsys gfxinfo "$PACKAGE_ID"', emulator_test)
+        self.assertIn('SUSPEND_SECONDS="${SOLARWORLD_ANDROID_SUSPEND_SECONDS:-10}"', emulator_test)
         self.assertIn("uiautomator dump --compressed", emulator_test)
         self.assertIn("wait_for_accessible_game_hud", emulator_test)
         self.assertIn('grep -Fq "Save game" "$host_tree"', emulator_test)
@@ -226,6 +241,42 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('"--abi", choices=SUPPORTED_ABIS', exporter)
         self.assertIn('"--editor"', exporter)
         self.assertIn("--abi x86_64", workflow)
+
+    def test_manual_hosted_arm64_emulator_probe_is_separate_and_device_interactive(self) -> None:
+        workflow = (ROOT / ".github/workflows/m7-arm64-emulator-probe.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("runs-on: ubuntu-24.04-arm", workflow)
+        self.assertIn("system-images;android-35;google_apis;arm64-v8a", workflow)
+        self.assertIn("SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a", workflow)
+        self.assertIn("run_android_arm64_emulator_qa.sh", workflow)
+        self.assertNotIn("GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD", workflow)
+        arm64_setup = (ROOT / "tools/ci/run_android_arm64_emulator_qa.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("google_apis;arm64-v8a", arm64_setup)
+        self.assertIn("primary_abi", arm64_setup)
+        self.assertIn("test_android_emulator.sh", arm64_setup)
+        self.assertIn("arm64-v8a", arm64_setup)
+        installer = (ROOT / "tools/ci/install_official_godot.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("aarch64|arm64", installer)
+        self.assertIn("linux.${godot_host_arch}.zip", installer)
+
+    def test_production_android_signing_procedure_keeps_secrets_out_of_source(self) -> None:
+        release_doc = (ROOT / "docs/ANDROID_RELEASE_PROCESS.md").read_text(encoding="utf-8")
+        self.assertIn("No production key", release_doc)
+        self.assertIn("GODOT_ANDROID_KEYSTORE_RELEASE_PATH", release_doc)
+        self.assertIn("protected secret manager", release_doc)
+        self.assertIn("Do not put password values in shell arguments", release_doc)
+        self.assertIn("restricted **internal testing** track", release_doc)
+        self.assertIn("never be uploaded as a production release", release_doc)
+        gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        for pattern in ("*.keystore", "*.jks", "*.p12", "*.pfx", "*.pem", "*.key", ".env.*"):
+            with self.subTest(pattern=pattern):
+                self.assertIn(pattern, gitignore)
 
     def test_android_abi_override_is_isolated_to_the_temporary_presets(self) -> None:
         original = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")

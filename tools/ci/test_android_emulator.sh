@@ -6,12 +6,29 @@ source "$ROOT/tools/versions.env"
 PACKAGE_ID="com.solarworld.game"
 TALKBACK_PACKAGE="com.google.android.marvin.talkback"
 TALKBACK_COMPONENT="$TALKBACK_PACKAGE/com.google.android.marvin.talkback.TalkBackService"
-DEBUG_APK="$ROOT/build/android/solarworld-mobile-x86_64-debug.apk"
-COMPATIBILITY_APK="$ROOT/build/android/solarworld-compatibility-x86_64-debug.apk"
+DEBUG_APK="${SOLARWORLD_ANDROID_DEBUG_APK:-$ROOT/build/android/solarworld-mobile-x86_64-debug.apk}"
+COMPATIBILITY_APK="${SOLARWORLD_ANDROID_COMPATIBILITY_APK:-$ROOT/build/android/solarworld-compatibility-x86_64-debug.apk}"
+EXPECTED_ABI="${SOLARWORLD_ANDROID_EXPECTED_ABI:-x86_64}"
+ENABLE_TALKBACK="${SOLARWORLD_ANDROID_ENABLE_TALKBACK:-true}"
+SUSPEND_SECONDS="${SOLARWORLD_ANDROID_SUSPEND_SECONDS:-10}"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 ADB_BIN="$ANDROID_HOME/platform-tools/adb"
 ADB=("$ADB_BIN" -s "$SERIAL")
 RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+PERFORMANCE_OUTPUT_DIR="${SOLARWORLD_ANDROID_PERFORMANCE_OUTPUT_DIR:-$RUNNER_TEMP/solarworld-android-performance-evidence}"
+
+if [[ "$EXPECTED_ABI" != "x86_64" && "$EXPECTED_ABI" != "arm64-v8a" ]]; then
+  echo "Unsupported Android emulator ABI expectation: $EXPECTED_ABI" >&2
+  exit 2
+fi
+if [[ "$ENABLE_TALKBACK" != "true" && "$ENABLE_TALKBACK" != "false" ]]; then
+  echo "SOLARWORLD_ANDROID_ENABLE_TALKBACK must be true or false." >&2
+  exit 2
+fi
+if [[ ! "$SUSPEND_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "SOLARWORLD_ANDROID_SUSPEND_SECONDS must be a positive integer." >&2
+  exit 2
+fi
 
 for artifact in "$DEBUG_APK" "$COMPATIBILITY_APK"; do
   if [[ ! -s "$artifact" ]]; then
@@ -34,8 +51,8 @@ fi
 abi_list="$("${ADB[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')"
 printf 'Emulator API: %s\nEmulator ABI list: %s\n' \
   "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" "$abi_list"
-if [[ ",$abi_list," != *",x86_64,"* ]]; then
-  echo "The emulator image does not advertise x86_64 compatibility for the QA APK." >&2
+if [[ ",$abi_list," != *",$EXPECTED_ABI,"* ]]; then
+  echo "The emulator image does not advertise $EXPECTED_ABI compatibility for the QA APK." >&2
   exit 1
 fi
 
@@ -287,7 +304,7 @@ wait_for_camera_mode() {
     if "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
       && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1 \
       && grep -Fq "Camera: $expected_mode" "$host_tree"; then
-      printf 'Observed TalkBack UI camera mode: %s.\n' "$expected_mode"
+      printf 'Observed Android UI camera mode: %s.\n' "$expected_mode"
       return 0
     fi
     sleep 1
@@ -299,6 +316,47 @@ wait_for_camera_mode() {
   return 1
 }
 
+wait_for_resumed_activity() {
+  local activity_dump="$RUNNER_TEMP/solarworld-resumed-activity.txt"
+  for _ in $(seq 1 30); do
+    "${ADB[@]}" shell dumpsys activity activities > "$activity_dump"
+    if grep -E 'mResumedActivity|topResumedActivity' "$activity_dump" | grep -Fq "$PACKAGE_ID"; then
+      echo "Android reports SolarWorld as the resumed foreground activity."
+      return 0
+    fi
+    sleep 1
+  done
+  cat "$activity_dump" >&2
+  echo "SolarWorld did not return to the Android foreground after resume." >&2
+  return 1
+}
+
+capture_performance_snapshot() {
+  local label="$1"
+  mkdir -p "$PERFORMANCE_OUTPUT_DIR"
+  {
+    printf 'label=%s\n' "$label"
+    printf 'captured_at_utc=%s\n' "$(date -u +%FT%TZ)"
+    printf 'api=%s\n' "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')"
+    printf 'abi_list=%s\n' "$("${ADB[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+    printf 'device_model=%s\n' "$("${ADB[@]}" shell getprop ro.product.model | tr -d '\r')"
+    printf 'package=%s\n' "$PACKAGE_ID"
+    printf 'app_pid=%s\n' "$("${ADB[@]}" shell pidof "$PACKAGE_ID" | tr -d '\r')"
+  } > "$PERFORMANCE_OUTPUT_DIR/$label-device.txt"
+  "${ADB[@]}" shell dumpsys meminfo "$PACKAGE_ID" \
+    > "$PERFORMANCE_OUTPUT_DIR/$label-meminfo.txt"
+  "${ADB[@]}" shell dumpsys gfxinfo "$PACKAGE_ID" \
+    > "$PERFORMANCE_OUTPUT_DIR/$label-gfxinfo.txt" 2>&1 || true
+  "${ADB[@]}" shell dumpsys cpuinfo | grep -F "$PACKAGE_ID" \
+    > "$PERFORMANCE_OUTPUT_DIR/$label-cpuinfo.txt" || true
+  {
+    echo "Performance snapshot ($label; diagnostic emulator data, not a device benchmark):"
+    grep -E 'TOTAL PSS|TOTAL RSS|Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile' \
+      "$PERFORMANCE_OUTPUT_DIR/$label-meminfo.txt" \
+      "$PERFORMANCE_OUTPUT_DIR/$label-gfxinfo.txt" || true
+  }
+}
+
 wait_for_automation_panel() {
   local device_tree="/sdcard/solarworld-automation-panel.xml"
   local host_tree="$RUNNER_TEMP/solarworld-automation-panel.xml"
@@ -306,12 +364,12 @@ wait_for_automation_panel() {
     if "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
       && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1 \
       && grep -Eq 'Close Automation and Fishing management|Close automation and fishing panel' "$host_tree"; then
-      echo "TalkBack reports the Automation and Fishing panel as open."
+      echo "Android's accessibility tree reports the Automation and Fishing panel as open."
       return 0
     fi
     sleep 1
   done
-  echo "The TalkBack tree did not report the Automation and Fishing panel as open." >&2
+  echo "The Android accessibility tree did not report the Automation and Fishing panel as open." >&2
   if [[ -f "$host_tree" ]]; then
     grep -oE 'Automation[^<]*|Close[^<]*' "$host_tree" | head -n 10 >&2 || true
   fi
@@ -359,14 +417,18 @@ copy_save_file() {
   test -s "$destination"
 }
 
-enable_talkback
+if [[ "$ENABLE_TALKBACK" == "true" ]]; then
+  enable_talkback
+else
+  echo "TalkBack service setup skipped by explicit ARM64-emulator test configuration; UIAutomator labels and touch input remain tested."
+fi
 "${ADB[@]}" logcat -c
 launch_app
 sleep 12
 dismiss_android_startup_prompts
 wait_for_accessible_game_hud
 if ! tap_accessible_control "Save game"; then
-  report_missing_save "TalkBack's runtime tree did not expose the Save game control."
+  report_missing_save "The Android runtime UI tree did not expose the Save game control."
   exit 1
 fi
 if ! save_relative_path="$(find_save_file 15)"; then
@@ -380,7 +442,7 @@ copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-befor
 tap_accessible_control "Camera view"
 wait_for_camera_mode "First person"
 "${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
-sleep 3
+sleep "$SUSPEND_SECONDS"
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-pause.json"
 python3 - "$RUNNER_TEMP/solarworld-offline-save-before.json" \
   "$RUNNER_TEMP/solarworld-offline-save-after-pause.json" <<'PY'
@@ -414,6 +476,11 @@ print(
     f"{before_camera['mode']} to {after_camera['mode']} and the saved timestamp advanced."
 )
 PY
+
+# Resume the same backgrounded process first, then exercise a separate cold relaunch below.
+launch_app
+wait_for_camera_mode "First person"
+wait_for_resumed_activity
 
 # Force-stop and cold-relaunch; a second camera toggle plus pause-save verifies the restored state.
 "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
@@ -455,12 +522,12 @@ assert reloaded_snapshot["saved_at_unix"] > paused_snapshot["saved_at_unix"]
 print("Offline cold relaunch restored the saved first-person state; a second toggle and pause-save persisted third-person.")
 PY
 
-# TalkBack was enabled before launch so its runtime accessibility tree exposes Android controls.
+# Use the app's accessible launcher label; TalkBack is enabled on the standard Google Play image.
 launch_app
 sleep 8
 tap_accessible_control "Automation and Fishing management"
 if ! wait_for_automation_panel; then
-  echo "The TalkBack launcher tap did not open the panel; retrying with the mapped F8 shortcut." >&2
+  echo "The accessible launcher tap did not open the panel; retrying with the mapped F8 shortcut." >&2
   "${ADB[@]}" shell input keyevent KEYCODE_F8
   wait_for_automation_panel
 fi
@@ -489,10 +556,11 @@ required = (
 missing = [label for label in required if not any(label in value for value in values)]
 if missing:
     print("Android accessibility tree values:", values)
-    raise SystemExit(f"TalkBack-facing controls are absent from the runtime tree: {missing}")
-print("TalkBack exposed the M7 Automation panel, device selector, close action, and empty-island status in Android's runtime accessibility tree.")
+    raise SystemExit(f"Accessible controls are absent from the Android runtime tree: {missing}")
+print("Android UIAutomator exposed the M7 Automation panel, device selector, close action, and empty-island status in the runtime accessibility tree.")
 print("Runtime node labels:", " | ".join(values))
 PY
+capture_performance_snapshot "mobile-debug-${EXPECTED_ABI}"
 
 # Restore the emulator's accessibility setting before testing the second renderer.
 "${ADB[@]}" shell settings delete secure enabled_accessibility_services
@@ -515,5 +583,12 @@ if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV' "$RUNNER_TEMP/solarworld-com
   echo "The Compatibility renderer emitted an Android process-crash diagnostic." >&2
   exit 1
 fi
-printf 'Offline x86_64 Mobile QA APK install/run, TalkBack runtime-tree assertions, pause/relaunch save/load, and x86_64 Compatibility APK install/run passed on Android API %s.\n' \
+capture_performance_snapshot "compatibility-debug-${EXPECTED_ABI}"
+if [[ "$ENABLE_TALKBACK" == "true" ]]; then
+  accessibility_result="TalkBack runtime-tree assertions"
+else
+  accessibility_result="Android UIAutomator accessibility-tree assertions (screen reader not enabled)"
+fi
+printf 'Offline %s Mobile QA APK install/run, %s, background/resume lifecycle, cold-relaunch save/load, and %s Compatibility APK install/run passed on Android API %s.\n' \
+  "$EXPECTED_ABI" "$accessibility_result" "$EXPECTED_ABI" \
   "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')"

@@ -7,11 +7,17 @@ PACKAGE_ID="com.solarworld.game"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 RELEASE_APK="${1:-$ROOT/build/android/solarworld-mobile-x86_64-release.apk}"
 RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+SOAK_SECONDS="${SOLARWORLD_ANDROID_RELEASE_SOAK_SECONDS:-60}"
+PERFORMANCE_OUTPUT_DIR="${SOLARWORLD_ANDROID_PERFORMANCE_OUTPUT_DIR:-$RUNNER_TEMP/solarworld-android-performance-evidence}"
 ADB_BIN="$ANDROID_HOME/platform-tools/adb"
 AAPT_BIN="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
 APKSIGNER_BIN="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
 ADB=("$ADB_BIN" -s "$SERIAL")
-mkdir -p "$RUNNER_TEMP"
+mkdir -p "$RUNNER_TEMP" "$PERFORMANCE_OUTPUT_DIR"
+if [[ ! "$SOAK_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "SOLARWORLD_ANDROID_RELEASE_SOAK_SECONDS must be a positive integer." >&2
+  exit 2
+fi
 
 if [[ ! -s "$RELEASE_APK" ]]; then
   echo "Expected installable Android release QA APK was not created: $RELEASE_APK" >&2
@@ -89,13 +95,24 @@ if [[ -z "$app_pid" ]]; then
   echo "The Android release QA APK did not start on API 35." >&2
   exit 1
 fi
-sleep 10
-if ! "${ADB[@]}" shell pidof "$PACKAGE_ID" >/dev/null 2>&1; then
-  "${ADB[@]}" logcat -d -t 1000 > "$RUNNER_TEMP/solarworld-release-startup.log"
-  cat "$RUNNER_TEMP/solarworld-release-startup.log" >&2
-  echo "The Android release QA APK exited after launch." >&2
-  exit 1
-fi
+elapsed_seconds=0
+while (( elapsed_seconds < SOAK_SECONDS )); do
+  remaining_seconds=$((SOAK_SECONDS - elapsed_seconds))
+  interval_seconds=10
+  if (( remaining_seconds < interval_seconds )); then
+    interval_seconds=$remaining_seconds
+  fi
+  sleep "$interval_seconds"
+  elapsed_seconds=$((elapsed_seconds + interval_seconds))
+  if ! "${ADB[@]}" shell pidof "$PACKAGE_ID" >/dev/null 2>&1; then
+    "${ADB[@]}" logcat -d -t 1000 > "$RUNNER_TEMP/solarworld-release-startup.log"
+    cat "$RUNNER_TEMP/solarworld-release-startup.log" >&2
+    echo "The Android release QA APK exited during its ${SOAK_SECONDS}-second foreground soak." >&2
+    exit 1
+  fi
+  printf 'Release APK foreground soak: %s/%s seconds; PID remains present.\n' \
+    "$elapsed_seconds" "$SOAK_SECONDS"
+done
 "${ADB[@]}" shell dumpsys activity activities > "$RUNNER_TEMP/solarworld-release-activities.txt"
 active_activity="$(grep -E 'mResumedActivity|topResumedActivity' \
   "$RUNNER_TEMP/solarworld-release-activities.txt" | grep -F "$PACKAGE_ID" || true)"
@@ -111,5 +128,23 @@ if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV' "$RUNNER_TEMP/solarworld-rel
   echo "The Android release QA APK emitted a process-crash diagnostic." >&2
   exit 1
 fi
-printf 'Installed and launched the signed x86_64 Android release QA APK offline on API 35; package %s remained running (PID %s).\n' \
-  "$PACKAGE_ID" "$app_pid"
+{
+  printf 'captured_at_utc=%s\n' "$(date -u +%FT%TZ)"
+  printf 'api=%s\n' "$sdk"
+  printf 'abi_list=%s\n' "$abi_list"
+  printf 'device_model=%s\n' "$("${ADB[@]}" shell getprop ro.product.model | tr -d '\r')"
+  printf 'package=%s\napp_pid=%s\nforeground_soak_seconds=%s\n' \
+    "$PACKAGE_ID" "$app_pid" "$SOAK_SECONDS"
+} > "$PERFORMANCE_OUTPUT_DIR/release-x86_64-device.txt"
+"${ADB[@]}" shell dumpsys meminfo "$PACKAGE_ID" \
+  > "$PERFORMANCE_OUTPUT_DIR/release-x86_64-meminfo.txt"
+"${ADB[@]}" shell dumpsys gfxinfo "$PACKAGE_ID" \
+  > "$PERFORMANCE_OUTPUT_DIR/release-x86_64-gfxinfo.txt" 2>&1 || true
+"${ADB[@]}" shell dumpsys cpuinfo | grep -F "$PACKAGE_ID" \
+  > "$PERFORMANCE_OUTPUT_DIR/release-x86_64-cpuinfo.txt" || true
+echo 'Release APK Android-emulator performance snapshot (diagnostic only; not a device benchmark):'
+grep -E 'TOTAL PSS|TOTAL RSS|Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile' \
+  "$PERFORMANCE_OUTPUT_DIR/release-x86_64-meminfo.txt" \
+  "$PERFORMANCE_OUTPUT_DIR/release-x86_64-gfxinfo.txt" || true
+printf 'Installed and launched the signed x86_64 Android release QA APK offline on API 35; package %s remained running after a %s-second foreground soak (PID %s).\n' \
+  "$PACKAGE_ID" "$SOAK_SECONDS" "$app_pid"

@@ -9,7 +9,13 @@ build/
 *.ipa
 *.keystore
 *.jks
+*.p12
+*.pfx
+*.pem
+*.key
 export_credentials.cfg
+.env
+.env.*
 
 # Temporary saves and editor files
 *.tmp

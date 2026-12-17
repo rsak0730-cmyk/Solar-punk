@@ -40,6 +40,7 @@ func _run_test() -> void:
 	_test_fishing_drone_delivery()
 	_test_automated_sprinkler_water_and_power()
 	await _test_automation_panel_preserves_route_drafts()
+	_test_extended_session_stability()
 	_test_invalid_restore_is_rejected_without_mutation()
 	_root_node.queue_free()
 	if _failures == 0:
@@ -328,7 +329,7 @@ func _test_transport_round_trip_and_capacity_guard() -> void:
 		_automation_runtime.set_device_enabled(_transport_id, false).get("ok", false),
 		"an in-flight transport task can be paused"
 	)
-	for _tick in range(4):
+	for _tick in range(120):
 		_automation_runtime.simulate(1.0)
 	var paused_after: Dictionary = _automation_runtime.get_job(_transport_id)
 	var paused_cargo: InventorySystem = _automation_runtime.get_cargo_inventory(_transport_id)
@@ -339,7 +340,7 @@ func _test_transport_round_trip_and_capacity_guard() -> void:
 			and _inventory_total(paused_cargo) == saved_cargo_units
 			and drone_visual.global_position.is_equal_approx(paused_visual_position)
 		),
-		"pause preserves flight progress, cargo, and the drone's in-flight visual position"
+		"a two-minute paused interval preserves flight progress, cargo, and in-flight visual position"
 	)
 	_check(
 		_automation_runtime.set_device_enabled(_transport_id, true).get("ok", false),
@@ -786,6 +787,20 @@ func _test_automated_sprinkler_water_and_power() -> void:
 func _test_automation_panel_preserves_route_drafts() -> void:
 	var panel_test := AutomationPanelDraftTest.new()
 	await panel_test.run(_root_node, self, Callable(self, "_check"))
+
+
+func _test_extended_session_stability() -> void:
+	var long_session_test := AutomationLongSessionTest.new()
+	long_session_test.run(
+		_island,
+		_energy_runtime,
+		_fishing_runtime,
+		_automation_runtime,
+		_transport_id,
+		_fishing_drone_id,
+		_depot_id,
+		Callable(self, "_check")
+	)
 
 
 func _test_invalid_restore_is_rejected_without_mutation() -> void:

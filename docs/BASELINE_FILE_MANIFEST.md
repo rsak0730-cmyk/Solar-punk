@@ -225,7 +225,7 @@ These are not part of the project baseline commit:
 - Local build/export output: `build/`, `*.apk`, `*.aab`, `*.ipa`.
 - Local Python environments/caches: `.venv/`, `__pycache__/`, `*.py[cod]`, `.pytest_cache/`.
 - IDE/OS-local state: `.idea/`, `.vscode/`, `.DS_Store`, `Thumbs.db`.
-- Signing credentials: `export_credentials.cfg`, `*.keystore`, `*.jks`, `*.p12`, `*.pem`, and private-key files.
+- Signing credentials and local secret inputs: `export_credentials.cfg`, `*.keystore`, `*.jks`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `.env`, `.env.*`, and private-key files.
 - Temporary/backup output: `*.tmp`, `*.bak`.
 
 Those cache, build, local-environment, credential, and temporary paths were absent during review. The repository retains `.gitignore` and `.gitattributes`; all Godot `.uid` files and the SVG `.import` metadata are included. See `REPOSITORY_BASELINE.md` for content review, validation and history-recovery details.

@@ -562,3 +562,12 @@ jobs:
           path: ${{ runner.temp }}/solarworld-android-emulator-setup-diagnostics.txt
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Android emulator performance snapshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-android-emulator-performance-${{ github.sha }}
+          path: ${{ runner.temp }}/solarworld-android-performance-evidence/
+          if-no-files-found: warn
+          retention-days: 14
