@@ -35,23 +35,43 @@ jobs:
 
       - name: Install pinned Android build tools and API 35 ARM64 system image
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
           source tools/versions.env
-          sdkmanager --install \
-            "platforms;android-${ANDROID_TARGET_SDK}" \
-            "build-tools;${ANDROID_BUILD_TOOLS}" \
-            "ndk;${ANDROID_NDK_VERSION}" \
-            "cmake;${ANDROID_CMAKE_VERSION}" \
-            "platforms;android-35" \
-            "emulator" \
-            "platform-tools" \
-            "system-images;android-35;google_apis;arm64-v8a"
-          test -x "$ANDROID_HOME/emulator/emulator"
-          test -x "$ANDROID_HOME/platform-tools/adb"
-          test -d "$ANDROID_HOME/system-images/android-35/google_apis/arm64-v8a"
-          uname -a
-          java -version
-          sdkmanager --list_installed
+          evidence_dir="$RUNNER_TEMP/solarworld-arm64-emulator-evidence"
+          mkdir -p "$evidence_dir"
+          sdk_log="$evidence_dir/sdk-install.log"
+          : > "$sdk_log"
+          report_sdk_failure() {
+            local status="$?"
+            local diagnostic
+            diagnostic="$(tail -n 35 "$sdk_log" 2>/dev/null | tr '\r\n' ' ' || true)"
+            diagnostic="${diagnostic//%/%25}"
+            diagnostic="${diagnostic//:/%3A}"
+            diagnostic="${diagnostic//,/%2C}"
+            printf '::error title=ARM64 Android SDK setup failed::%s\n' "$diagnostic"
+            exit "$status"
+          }
+          trap report_sdk_failure ERR
+          {
+            printf 'runner_arch=%s\n' "$(uname -m)"
+            printf 'sdkmanager=%s\n' "$(command -v sdkmanager || true)"
+            java -version 2>&1
+            sdkmanager --install \
+              "platforms;android-${ANDROID_TARGET_SDK}" \
+              "build-tools;${ANDROID_BUILD_TOOLS}" \
+              "ndk;${ANDROID_NDK_VERSION}" \
+              "cmake;${ANDROID_CMAKE_VERSION}" \
+              "platforms;android-35" \
+              "emulator" \
+              "platform-tools" \
+              "system-images;android-35;google_apis;arm64-v8a"
+            test -x "$ANDROID_HOME/emulator/emulator"
+            test -x "$ANDROID_HOME/platform-tools/adb"
+            test -d "$ANDROID_HOME/system-images/android-35/google_apis/arm64-v8a"
+            uname -a
+            sdkmanager --list_installed
+          } 2>&1 | tee -a "$sdk_log"
+          trap - ERR
 
       - name: Install checksum-verified official Godot 4.8 for the runner architecture
         run: bash tools/ci/install_official_godot.sh

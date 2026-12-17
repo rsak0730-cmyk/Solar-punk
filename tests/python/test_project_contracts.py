@@ -266,6 +266,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("system-images;android-35;google_apis;arm64-v8a", workflow)
         self.assertIn("SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a", workflow)
         self.assertIn("run_android_arm64_emulator_qa.sh", workflow)
+        self.assertIn("sdk-install.log", workflow)
+        self.assertIn("ARM64 Android SDK setup failed", workflow)
         self.assertNotIn("GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD", workflow)
         arm64_setup = (ROOT / "tools/ci/run_android_arm64_emulator_qa.sh").read_text(
             encoding="utf-8"
