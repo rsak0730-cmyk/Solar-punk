@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/tools/versions.env"
 PACKAGE_ID="com.solarworld.game"
+TALKBACK_PACKAGE="com.google.android.marvin.talkback"
+TALKBACK_COMPONENT="$TALKBACK_PACKAGE/com.google.android.marvin.talkback.TalkBackService"
 DEBUG_APK="$ROOT/build/android/solarworld-mobile-x86_64-debug.apk"
 COMPATIBILITY_APK="$ROOT/build/android/solarworld-compatibility-x86_64-debug.apk"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
@@ -67,6 +69,57 @@ wait_for_app() {
   return 1
 }
 
+enable_talkback() {
+  if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$TALKBACK_PACKAGE"; then
+    "${ADB[@]}" shell pm install-existing --user 0 "$TALKBACK_PACKAGE" >/dev/null 2>&1 || true
+  fi
+  if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$TALKBACK_PACKAGE"; then
+    "${ADB[@]}" shell pm list packages | grep -i 'talkback\|accessibility' || true
+    echo "The Google Play emulator image does not provide the TalkBack package." >&2
+    return 1
+  fi
+  "${ADB[@]}" shell settings put secure enabled_accessibility_services "$TALKBACK_COMPONENT"
+  "${ADB[@]}" shell settings put secure accessibility_enabled 1
+  "${ADB[@]}" shell settings put secure touch_exploration_enabled 1
+  local enabled_services=""
+  for _ in $(seq 1 30); do
+    enabled_services="$("${ADB[@]}" shell settings get secure enabled_accessibility_services | tr -d '\r')"
+    if [[ "$enabled_services" == *"$TALKBACK_PACKAGE"* ]]; then
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$("${ADB[@]}" shell settings get secure accessibility_enabled | tr -d '\r')" != "1" \
+    || "$("${ADB[@]}" shell settings get secure touch_exploration_enabled | tr -d '\r')" != "1" \
+    || "$enabled_services" != *"$TALKBACK_PACKAGE"* ]]; then
+    "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
+    cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
+    echo "TalkBack did not become an enabled Android accessibility service." >&2
+    return 1
+  fi
+  for _ in $(seq 1 30); do
+    "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
+    if grep -Fq "$TALKBACK_PACKAGE" "$RUNNER_TEMP/solarworld-accessibility-service.txt"; then
+      echo "TalkBack is enabled before app input and save verification."
+      return 0
+    fi
+    sleep 1
+  done
+  cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
+  echo "Android AccessibilityManager did not report the enabled TalkBack service." >&2
+  return 1
+}
+
+tap_at_coordinates() {
+  local x="$1"
+  local y="$2"
+  "${ADB[@]}" shell input tap "$x" "$y"
+  if [[ "$("${ADB[@]}" shell settings get secure touch_exploration_enabled | tr -d '\r')" == "1" ]]; then
+    sleep 0.2
+    "${ADB[@]}" shell input tap "$x" "$y"
+  fi
+}
+
 dismiss_fullscreen_prompt() {
   sleep 2 # Let Android finish displaying its one-time immersive-mode confirmation.
   local device_tree="/sdcard/solarworld-system-ui.xml"
@@ -101,7 +154,7 @@ PY
   local x y
   read -r x y <<< "$coordinates"
   printf 'Dismissing the Android fullscreen confirmation at %s,%s.\n' "$x" "$y"
-  "${ADB[@]}" shell input tap "$x" "$y"
+  tap_at_coordinates "$x" "$y"
   sleep 1
 }
 
@@ -126,21 +179,24 @@ find_save_file() {
   return 1
 }
 
-tap_save_button() {
-  local device_tree="/sdcard/solarworld-save-controls.xml"
-  local host_tree="$RUNNER_TEMP/solarworld-save-controls.xml"
+tap_accessible_control() {
+  local label="$1"
+  local device_tree="/sdcard/solarworld-accessible-controls.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-accessible-controls.xml"
   "${ADB[@]}" shell uiautomator dump --compressed "$device_tree"
   "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null
   local coordinates
-  coordinates="$(python3 - "$host_tree" <<'PY'
+  coordinates="$(python3 - "$host_tree" "$label" <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+target = sys.argv[2]
 root = ET.parse(Path(sys.argv[1])).getroot()
 for node in root.iter("node"):
-    if node.attrib.get("text", "").strip() not in {"Save", "Save game"} and node.attrib.get("content-desc", "").strip() not in {"Save", "Save game"}:
+    labels = (node.attrib.get("text", "").strip(), node.attrib.get("content-desc", "").strip())
+    if target not in labels:
         continue
     bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
     if bounds:
@@ -148,19 +204,19 @@ for node in root.iter("node"):
         print((left + right) // 2, (top + bottom) // 2)
         break
 else:
-    labels = [
+    visible = [
         (node.attrib.get("text", ""), node.attrib.get("content-desc", ""), node.attrib.get("bounds", ""))
         for node in root.iter("node")
         if node.attrib.get("text") or node.attrib.get("content-desc")
     ]
-    print(f"Could not find the Save control in Android's UI tree: {labels}", file=sys.stderr)
+    print(f"Could not find accessible control {target!r}: {visible}", file=sys.stderr)
     raise SystemExit(1)
 PY
 )" || return 1
   local x y
   read -r x y <<< "$coordinates"
-  printf 'Tapping the on-screen Save button at %s,%s.\n' "$x" "$y"
-  "${ADB[@]}" shell input tap "$x" "$y"
+  printf 'Activating accessible control %s at %s,%s.\n' "$label" "$x" "$y"
+  tap_at_coordinates "$x" "$y"
 }
 
 report_missing_save() {
@@ -204,26 +260,23 @@ copy_save_file() {
   test -s "$destination"
 }
 
+enable_talkback
 "${ADB[@]}" logcat -c
 launch_app
 sleep 12
-"${ADB[@]}" shell input keyevent KEYCODE_F5 # Godot's configured manual-save action.
-if ! save_relative_path="$(find_save_file 5)"; then
-  echo "F5 did not create the save; locating and tapping the on-screen Save button."
-  if ! tap_save_button; then
-    report_missing_save "Android's accessibility tree did not expose the Save button for tapping."
-    exit 1
-  fi
-  if ! save_relative_path="$(find_save_file 15)"; then
-    report_missing_save "the Save button was tapped, but slot_01.json did not appear."
-    exit 1
-  fi
+if ! tap_accessible_control "Save game"; then
+  report_missing_save "TalkBack's runtime tree did not expose the Save game control."
+  exit 1
+fi
+if ! save_relative_path="$(find_save_file 15)"; then
+  report_missing_save "the accessible Save game control was activated, but slot_01.json did not appear."
+  exit 1
 fi
 printf 'App-local save file: %s\n' "$save_relative_path"
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-before.json"
 
 # Toggle the camera to create a real dirty gameplay snapshot, then background the app.
-"${ADB[@]}" shell input keyevent KEYCODE_C # Configured camera_toggle action.
+tap_accessible_control "Camera view"
 sleep 2
 "${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
 sleep 3
@@ -265,7 +318,7 @@ PY
 "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
 launch_app
 sleep 10
-"${ADB[@]}" shell input keyevent KEYCODE_C # Loaded first-person mode should toggle back to third-person.
+tap_accessible_control "Camera view" # Loaded first-person mode should toggle back to third-person.
 sleep 2
 "${ADB[@]}" shell input keyevent KEYCODE_HOME
 sleep 3
@@ -300,49 +353,10 @@ assert reloaded_snapshot["saved_at_unix"] > paused_snapshot["saved_at_unix"]
 print("Offline cold relaunch restored the saved first-person state; a second toggle and pause-save persisted third-person.")
 PY
 
-# Use the Google Play emulator image's TalkBack service and inspect the real Android accessibility tree.
-talkback_package="com.google.android.marvin.talkback"
-talkback_component="$talkback_package/com.google.android.marvin.talkback.TalkBackService"
-if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$talkback_package"; then
-  "${ADB[@]}" shell pm install-existing --user 0 "$talkback_package" >/dev/null 2>&1 || true
-fi
-if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$talkback_package"; then
-  "${ADB[@]}" shell pm list packages | grep -i 'talkback\|accessibility' || true
-  echo "The Google Play emulator image does not provide the TalkBack package." >&2
-  exit 1
-fi
-"${ADB[@]}" shell settings put secure enabled_accessibility_services "$talkback_component"
-"${ADB[@]}" shell settings put secure accessibility_enabled 1
-"${ADB[@]}" shell settings put secure touch_exploration_enabled 1
-for _ in $(seq 1 30); do
-  enabled_services="$("${ADB[@]}" shell settings get secure enabled_accessibility_services | tr -d '\r')"
-  if [[ "$enabled_services" == *"$talkback_package"* ]]; then
-    break
-  fi
-  sleep 1
-done
-if [[ "$("${ADB[@]}" shell settings get secure accessibility_enabled | tr -d '\r')" != "1" \
-  || "$enabled_services" != *"$talkback_package"* ]]; then
-  "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
-  cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
-  echo "TalkBack did not become an enabled Android accessibility service." >&2
-  exit 1
-fi
-for _ in $(seq 1 30); do
-  "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
-  if grep -Fq "$talkback_package" "$RUNNER_TEMP/solarworld-accessibility-service.txt"; then
-    break
-  fi
-  sleep 1
-done
-if ! grep -Fq "$talkback_package" "$RUNNER_TEMP/solarworld-accessibility-service.txt"; then
-  cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
-  echo "Android AccessibilityManager did not report the enabled TalkBack service." >&2
-  exit 1
-fi
+# TalkBack was enabled before launch so its runtime accessibility tree exposes Android controls.
 launch_app
 sleep 8
-"${ADB[@]}" shell input keyevent KEYCODE_F8 # Godot's configured Automation-panel action.
+tap_accessible_control "Automation and Fishing management"
 sleep 2
 "${ADB[@]}" shell uiautomator dump --compressed /sdcard/solarworld-accessibility.xml
 "${ADB[@]}" pull /sdcard/solarworld-accessibility.xml \
