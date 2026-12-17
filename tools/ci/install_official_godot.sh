@@ -20,22 +20,34 @@ if [[ ! "$GODOT_SHA512_SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
   fail "The pinned official SHA512-SUMS.txt SHA-256 digest is missing or malformed."
 fi
 
-case "$(uname -m)" in
-  x86_64)
+host_os="$(uname -s)"
+host_arch="$(uname -m)"
+case "$host_os:$host_arch" in
+  Linux:x86_64)
+    godot_host_platform="linux"
     godot_host_arch="x86_64"
     ;;
-  aarch64|arm64)
+  Linux:aarch64|Linux:arm64)
+    godot_host_platform="linux"
     godot_host_arch="arm64"
     ;;
+  Darwin:arm64|Darwin:aarch64)
+    godot_host_platform="macos"
+    godot_host_arch="arm64"
+    ;;
+  Darwin:x86_64)
+    godot_host_platform="macos"
+    godot_host_arch="x86_64"
+    ;;
   *)
-    fail "Unsupported Godot Linux host architecture: $(uname -m)."
+    fail "Unsupported official Godot host: $host_os/$host_arch."
     ;;
 esac
 
 release_url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
 download_dir="$RUNNER_TEMP/solarworld-godot-release"
 godot_dir="$RUNNER_TEMP/solarworld-godot"
-editor_asset="Godot_v${GODOT_VERSION}_linux.${godot_host_arch}.zip"
+editor_asset="Godot_v${GODOT_VERSION}_${godot_host_platform}.${godot_host_arch}.zip"
 templates_asset="Godot_v${GODOT_EXPORT_TEMPLATES_VERSION}_export_templates.tpz"
 manifest="$download_dir/SHA512-SUMS.txt"
 editor_archive="$download_dir/$editor_asset"
@@ -86,12 +98,25 @@ for asset in "$editor_asset" "$templates_asset"; do
   sha512sum --check "$checksum_file"
 done
 
-editor_binary_name="Godot_v${GODOT_VERSION}_linux.${godot_host_arch}"
-if ! unzip -Z1 "$editor_archive" | awk -v expected="$editor_binary_name" '$0 == expected { found = 1 } END { exit !found }'; then
-  fail "The checksum-verified editor archive does not contain the expected Linux ${godot_host_arch} binary."
+editor_binary_name="Godot_v${GODOT_VERSION}_${godot_host_platform}.${godot_host_arch}"
+if [[ "$godot_host_platform" == "linux" ]]; then
+  if ! unzip -Z1 "$editor_archive" | awk -v expected="$editor_binary_name" '$0 == expected { found = 1 } END { exit !found }'; then
+    fail "The checksum-verified editor archive does not contain the expected Linux ${godot_host_arch} binary."
+  fi
+  unzip -q -o "$editor_archive" "$editor_binary_name" -d "$godot_dir"
+  GODOT_BIN="$godot_dir/$editor_binary_name"
+else
+  unzip -q -o "$editor_archive" -d "$godot_dir"
+  app_binary="$(find "$godot_dir" -type f -path '*/Contents/MacOS/Godot' -print -quit)"
+  if [[ -n "$app_binary" ]]; then
+    GODOT_BIN="$app_binary"
+  elif [[ -x "$godot_dir/$editor_binary_name" ]]; then
+    GODOT_BIN="$godot_dir/$editor_binary_name"
+  else
+    find "$godot_dir" -type f -name 'Godot' -print >&2 || true
+    fail "The checksum-verified macOS ${godot_host_arch} editor archive has no runnable Godot binary."
+  fi
 fi
-unzip -q -o "$editor_archive" "$editor_binary_name" -d "$godot_dir"
-GODOT_BIN="$godot_dir/$editor_binary_name"
 chmod +x "$GODOT_BIN"
 editor_version="$("$GODOT_BIN" --version | tr -d '\r\n')"
 echo "Official editor reports: $editor_version"
@@ -116,7 +141,11 @@ if ! unzip -Z1 "$templates_archive" | awk -v expected="$source_template_entry" '
   fail "The official template archive does not contain the Gradle Android source template."
 fi
 
-export_templates_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$template_version"
+if [[ "$godot_host_platform" == "macos" ]]; then
+  export_templates_dir="$HOME/Library/Application Support/Godot/export_templates/$template_version"
+else
+  export_templates_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$template_version"
+fi
 mkdir -p "$export_templates_dir"
 unzip -p "$templates_archive" "$version_entry" > "$export_templates_dir/version.txt"
 unzip -p "$templates_archive" "$source_template_entry" > "$export_templates_dir/android_source.zip"

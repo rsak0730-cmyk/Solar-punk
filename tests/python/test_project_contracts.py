@@ -266,7 +266,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.run_arm64_emulator_probe != true }}", dispatcher)
         self.assertIn("'arm64-probe' || 'full-validation'", dispatcher)
         self.assertIn("uses: ./.github/workflows/m7-arm64-emulator-probe.yml", dispatcher)
-        self.assertIn("runs-on: ubuntu-24.04", workflow)
+        self.assertIn("runs-on: macos-26", workflow)
+        self.assertIn("brew install --quiet bash coreutils", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("timeout-minutes: 130", workflow)
         stage_runner = (ROOT / "tools/ci/run_android_arm64_emulator_qa.sh").read_text(encoding="utf-8")
@@ -276,7 +277,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("read_stage_log_excerpt", finalizer)
         self.assertIn("Bounded original failure-log excerpt:", finalizer)
         self.assertIn("system-images;android-35;google_apis;arm64-v8a", workflow)
-        self.assertIn("-accel off", workflow)
+        self.assertIn("native ARM64 macOS emulator host", workflow)
         self.assertIn("SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a", workflow)
         for stage in (
             "boot_guest",
@@ -292,6 +293,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertNotIn("timeout-minutes: 75", workflow)
         self.assertIn("if: always()", workflow)
         self.assertIn("finalize_android_arm64_emulator_qa.py", workflow)
+        self.assertIn("ARM64_PREFLIGHT_SHELL_TOOLS: ${{ steps.setup_shell_tools.outcome }}", workflow)
         self.assertIn("ARM64_PREFLIGHT_ANDROID_SDK: ${{ steps.android_sdk.outcome }}", workflow)
         self.assertIn("ARM64_PREFLIGHT_APK_EXPORT: ${{ steps.export_apks.outcome }}", workflow)
         self.assertIn("Upload staged ARM64 emulator diagnostics and test evidence", workflow)
@@ -328,8 +330,10 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("duration_seconds", stage_runner)
         self.assertIn("sys.boot_completed", phase_runner)
         self.assertIn("primary_abi", phase_runner)
-        self.assertIn("-accel off", phase_runner)
-        self.assertIn("setsid \"$EMULATOR_BIN\"", phase_runner)
+        self.assertIn("\"-accel\", \"auto\"", phase_runner)
+        self.assertIn("start_new_session=True", phase_runner)
+        self.assertIn("host_arch\" != 'arm64'", phase_runner)
+        self.assertNotIn("setsid \"$EMULATOR_BIN\"", phase_runner)
         self.assertIn("450-second boot deadline", phase_runner)
         self.assertIn("test_android_emulator.sh", phase_runner)
         self.assertIn("infrastructure_timeout", stage_runner)
@@ -365,8 +369,10 @@ class ProjectContractTests(unittest.TestCase):
         installer = (ROOT / "tools/ci/install_official_godot.sh").read_text(
             encoding="utf-8"
         )
-        self.assertIn("aarch64|arm64", installer)
-        self.assertIn("linux.${godot_host_arch}.zip", installer)
+        self.assertIn("Linux:aarch64|Linux:arm64", installer)
+        self.assertIn('godot_host_platform="macos"', installer)
+        self.assertIn("${godot_host_platform}.${godot_host_arch}.zip", installer)
+        self.assertIn("Library/Application Support/Godot/export_templates", installer)
 
     def test_production_android_signing_procedure_keeps_secrets_out_of_source(self) -> None:
         release_doc = (ROOT / "docs/ANDROID_RELEASE_PROCESS.md").read_text(encoding="utf-8")

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   arm64-emulator:
     name: Staged ARM64 Android guest and offline app QA (API 35)
-    runs-on: ubuntu-24.04
+    runs-on: macos-26
     timeout-minutes: 130
     env:
       ANDROID_SERIAL: emulator-5554
@@ -51,6 +51,24 @@ jobs:
             printf 'recorded_at_utc=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           } > "$evidence_dir/run-metadata.txt"
           printf 'Initialized ARM64 staged-QA artifact directory: %s\n' "$evidence_dir"
+
+      - name: Install GNU Bash and core utilities for bounded stages
+        id: setup_shell_tools
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          brew install --quiet bash coreutils
+          brew_prefix="$(brew --prefix)"
+          coreutils_path="$brew_prefix/opt/coreutils/libexec/gnubin"
+          export PATH="$brew_prefix/bin:$coreutils_path:$PATH"
+          {
+            printf '%s\n' "$brew_prefix/bin"
+            printf '%s\n' "$coreutils_path"
+          } >> "$GITHUB_PATH"
+          printf 'Bash: %s\n' "$(command -v bash)"
+          bash --version | head -n 1
+          timeout --version | head -n 1
+          sha256sum --version | head -n 1
 
       - name: Set up JDK 17
         id: setup_jdk
@@ -139,16 +157,18 @@ jobs:
               build/android/solarworld-compatibility-debug.apk arm64-v8a
           } 2>&1 | tee "$evidence_dir/apk-export-verification.log"
 
-      - name: Confirm x86_64 host and software CPU emulation mode
+      - name: Confirm native ARM64 macOS emulator host
         id: host_verify
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          if [[ "$(uname -m)" != 'x86_64' ]]; then
-            echo "The API 35 ARM64 emulator host must be x86_64; found $(uname -m)." >&2
+          host_arch="$(uname -m)"
+          if [[ "$host_arch" != 'arm64' && "$host_arch" != 'aarch64' ]]; then
+            echo "The API 35 ARM64 emulator requires a native ARM64 host; found $host_arch." >&2
             exit 1
           fi
-          echo 'The ARM64 guest runs on the supported x86_64 SDK host with explicit QEMU software CPU emulation (-accel off).'
+          printf 'Verified native ARM64 Android Emulator host: %s\n' "$host_arch"
+          sysctl -n hw.model hw.ncpu hw.memsize hw.optional.arm64
 
       - name: 1. Boot ARM64 guest (bounded infrastructure stage)
         id: boot_guest
@@ -187,6 +207,7 @@ jobs:
         env:
           ARM64_PREFLIGHT_CHECKOUT: ${{ steps.checkout.outcome }}
           ARM64_PREFLIGHT_EVIDENCE: ${{ steps.initialize_evidence.outcome }}
+          ARM64_PREFLIGHT_SHELL_TOOLS: ${{ steps.setup_shell_tools.outcome }}
           ARM64_PREFLIGHT_JDK: ${{ steps.setup_jdk.outcome }}
           ARM64_PREFLIGHT_ANDROID_SETUP: ${{ steps.setup_android.outcome }}
           ARM64_PREFLIGHT_ANDROID_SDK: ${{ steps.android_sdk.outcome }}

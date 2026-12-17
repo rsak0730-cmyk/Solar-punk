@@ -116,11 +116,22 @@ configure_avd() {
   fi
   for pair in 'hw.keyboard yes' 'hw.cpu.ncore 2' 'PlayStore.enabled no'; do
     read -r key value <<< "$pair"
-    if grep -q "^${key}=" "$config"; then
-      sed -i "s|^${key}=.*|${key}=${value}|" "$config"
-    else
-      printf '%s=%s\n' "$key" "$value" >> "$config"
-    fi
+    python3 - "$config" "$key" "$value" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+key, value = sys.argv[2:]
+lines = path.read_text(encoding="utf-8").splitlines()
+replacement = f"{key}={value}"
+for index, line in enumerate(lines):
+    if line.startswith(f"{key}="):
+        lines[index] = replacement
+        break
+else:
+    lines.append(replacement)
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
   done
   cp "$config" "$EVIDENCE_DIR/avd-config.ini"
   printf 'Created AVD %s with API %s ARM64 image.\n' "$AVD_NAME" "$API_LEVEL"
@@ -129,14 +140,11 @@ configure_avd() {
 boot_guest() {
   local host_arch state boot_completed device_list pid elapsed last_heartbeat
   host_arch="$(uname -m)"
-  if [[ "$host_arch" != 'x86_64' ]]; then
-    fail_infrastructure "ARM64 guest workflow requires the verified x86_64 host route; found $host_arch."
+  if [[ "$host_arch" != 'arm64' && "$host_arch" != 'aarch64' ]]; then
+    fail_infrastructure "The ARM64 Android guest requires a native ARM64 emulator host; found $host_arch."
   fi
   if [[ -z "$SDKMANAGER_BIN" || ! -x "$EMULATOR_BIN" || ! -x "$ADB_BIN" ]]; then
     fail_infrastructure "Android SDK incomplete: sdkmanager='$SDKMANAGER_BIN', emulator='$EMULATOR_BIN', adb='$ADB_BIN'."
-  fi
-  if ! command -v setsid >/dev/null 2>&1; then
-    fail_infrastructure 'setsid is required to keep the emulator alive between separately timed workflow steps.'
   fi
   if [[ ! -d "$ANDROID_HOME/system-images/android-${API_LEVEL}/google_apis/arm64-v8a" ]]; then
     fail_infrastructure "Required system image is absent: $SYSTEM_IMAGE."
@@ -157,26 +165,43 @@ boot_guest() {
     if [[ "$status" -eq 124 || "$status" -eq 137 ]]; then
       fail_infrastructure 'INFRASTRUCTURE_COMMAND_TIMEOUT: ADB server startup exceeded its command deadline.'
     fi
-    fail_infrastructure 'ADB server did not start on the x86_64 host.'
+    fail_infrastructure 'ADB server did not start on the native ARM64 host.'
   fi
 
   : > "$EVIDENCE_DIR/emulator-startup.log"
-  nohup setsid "$EMULATOR_BIN" \
-    -avd "$AVD_NAME" \
-    -port 5554 \
-    -no-window \
-    -gpu swiftshader_indirect \
-    -no-snapshot \
-    -wipe-data \
-    -noaudio \
-    -no-boot-anim \
-    -show-kernel \
-    -verbose \
-    -accel off \
-    > "$EVIDENCE_DIR/emulator-startup.log" 2>&1 < /dev/null &
-  pid=$!
+  pid="$(python3 - "$EMULATOR_BIN" "$AVD_NAME" "$EVIDENCE_DIR/emulator-startup.log" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+executable, avd_name, log_path = sys.argv[1:]
+arguments = [
+    executable,
+    "-avd", avd_name,
+    "-port", "5554",
+    "-no-window",
+    "-gpu", "swiftshader_indirect",
+    "-no-snapshot",
+    "-wipe-data",
+    "-noaudio",
+    "-no-boot-anim",
+    "-show-kernel",
+    "-verbose",
+    "-accel", "auto",
+]
+with Path(log_path).open("ab", buffering=0) as log:
+    process = subprocess.Popen(
+        arguments,
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+print(process.pid)
+PY
+)"
   printf '%s\n' "$pid" > "$EVIDENCE_DIR/emulator.pid"
-  printf 'Started software-emulated ARM64 Android guest PID %s; boot deadline is 450 seconds.\n' "$pid"
+  printf 'Started native ARM64 Android guest PID %s; boot deadline is 450 seconds.\n' "$pid"
 
   SECONDS=0 # The guest-readiness deadline starts after AVD setup and emulator launch.
   last_heartbeat=0

@@ -39,12 +39,13 @@ STAGES = (
 PREFLIGHTS = (
     ("checkout", "Repository checkout"),
     ("evidence", "Evidence initialization"),
+    ("shell_tools", "GNU shell and core utilities setup"),
     ("jdk", "JDK setup"),
     ("android_setup", "Android SDK setup action"),
     ("android_sdk", "Pinned Android packages and ARM64 image"),
     ("godot", "Official Godot installation"),
     ("apk_export", "ARM64 APK export and verification"),
-    ("host_verify", "x86_64 software-emulation host check"),
+    ("host_verify", "native ARM64 macOS emulator host check"),
 )
 
 

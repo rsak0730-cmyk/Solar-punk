@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,7 @@ class Arm64QaReportingTests(unittest.TestCase):
         for step in (
             "checkout",
             "evidence",
+            "shell_tools",
             "jdk",
             "android_setup",
             "android_sdk",
@@ -83,6 +85,12 @@ class Arm64QaReportingTests(unittest.TestCase):
 
             fake_commands = {
                 "sdkmanager": "#!/bin/sh\nexit 0\n",
+                "uname": """#!/usr/bin/env bash
+if [[ $1 == -m ]]; then echo arm64
+elif [[ $1 == -a ]]; then echo 'Synthetic arm64 test host'
+else exec /usr/bin/uname "$@"
+fi
+""",
                 "avdmanager": """#!/usr/bin/env bash
 set -euo pipefail
 name=''
@@ -114,7 +122,8 @@ exit 1
             fake_emulator = android_home / "emulator/emulator"
             fake_emulator.write_text(
                 """#!/bin/sh
-echo 'synthetic emulator intentionally exits before boot' >&2
+echo 'synthetic emulator remains alive for the ADB-state assertion' >&2
+exec sleep 3
 exit 17
 """,
                 encoding="utf-8",
@@ -143,6 +152,12 @@ exit 17
                 text=True,
                 timeout=45,
             )
+            pid_file = evidence_dir / "emulator.pid"
+            if pid_file.is_file():
+                try:
+                    os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
 
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("Original failure log excerpt", result.stdout)
