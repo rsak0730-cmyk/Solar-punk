@@ -123,12 +123,24 @@ EMULATOR_ARGS=(
   -noaudio
   -no-boot-anim
 )
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-  echo 'KVM is available; launching the ARM64 emulator with hardware acceleration.'
-else
-  echo 'KVM is unavailable; launching the ARM64 emulator with the software-acceleration fallback.'
-  EMULATOR_ARGS+=(-accel off)
-fi
+case "$(uname -m)" in
+  x86_64|amd64)
+    echo 'The ARM64 guest cannot use x86 KVM; launching with software CPU emulation.'
+    EMULATOR_ARGS+=(-accel off)
+    ;;
+  aarch64|arm64)
+    if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+      echo 'ARM64 KVM is available; launching the ARM64 guest with hardware acceleration.'
+    else
+      echo 'ARM64 KVM is unavailable; launching the guest with software CPU emulation.'
+      EMULATOR_ARGS+=(-accel off)
+    fi
+    ;;
+  *)
+    echo "Unsupported emulator host architecture for the ARM64 probe: $(uname -m)." >&2
+    exit 1
+    ;;
+esac
 "$EMULATOR_BIN" "${EMULATOR_ARGS[@]}" > "$EMULATOR_LOG" 2>&1 &
 EMULATOR_PID=$!
 printf 'Started ARM64 emulator process %s.\n' "$EMULATOR_PID"

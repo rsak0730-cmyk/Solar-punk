@@ -262,8 +262,9 @@ class ProjectContractTests(unittest.TestCase):
         dispatcher = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
         self.assertIn("run_arm64_emulator_probe", dispatcher)
         self.assertIn("uses: ./.github/workflows/m7-arm64-emulator-probe.yml", dispatcher)
-        self.assertIn("runs-on: ubuntu-24.04-arm", workflow)
+        self.assertIn("runs-on: ubuntu-24.04", workflow)
         self.assertIn("system-images;android-35;google_apis;arm64-v8a", workflow)
+        self.assertIn("software CPU emulation is required", workflow)
         self.assertIn("SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a", workflow)
         self.assertIn("run_android_arm64_emulator_qa.sh", workflow)
         self.assertIn("sdk-install.log", workflow)
@@ -276,6 +277,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("primary_abi", arm64_setup)
         self.assertIn("test_android_emulator.sh", arm64_setup)
         self.assertIn("arm64-v8a", arm64_setup)
+        self.assertIn("EMULATOR_ARGS+=(-accel off)", arm64_setup)
         installer = (ROOT / "tools/ci/install_official_godot.sh").read_text(
             encoding="utf-8"
         )
