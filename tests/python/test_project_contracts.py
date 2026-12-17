@@ -15,6 +15,10 @@ class ProjectContractTests(unittest.TestCase):
     def test_static_project_contracts(self) -> None:
         self.assertEqual(validate_project.validate_project(ROOT), [])
 
+    def test_android_default_orientation_is_landscape(self) -> None:
+        project = (ROOT / "project.godot").read_text(encoding="utf-8")
+        self.assertIn("window/handheld/orientation=0", project)
+
     def test_m4_building_and_crafting_systems_are_required(self) -> None:
         required = (
             "scripts/building/construction_system.gd",
@@ -221,9 +225,16 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("sleep 12\ndismiss_android_startup_prompts", emulator_test)
         self.assertIn('label.startswith(f"{target}:")', emulator_test)
         self.assertIn('tap_accessible_control "Save game"', emulator_test)
-        self.assertIn('tap_accessible_control "Camera view"', emulator_test)
-        self.assertIn('wait_for_camera_mode "First person"', emulator_test)
-        self.assertIn('wait_for_camera_mode "Third person"', emulator_test)
+        self.assertIn('tap_accessible_control "Camera view" once', emulator_test)
+        self.assertIn('activate_camera_control "First person"', emulator_test)
+        self.assertIn('activate_camera_control "Third person"', emulator_test)
+        self.assertIn("blindly sending a double tap can change mode twice", emulator_test)
+        self.assertIn("wait_for_camera_mode_briefly", emulator_test)
+        emulator_diagnostics = (ROOT / "tools/ci/capture_android_emulator_diagnostics.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("solarworld-camera-mode.xml", emulator_diagnostics)
+        self.assertIn('node.attrib.get("content-desc", "").strip()', emulator_diagnostics)
         self.assertIn('grep -Fq "Camera: $expected_mode" "$host_tree"', emulator_test)
         self.assertIn("wait_for_automation_panel", emulator_test)
         self.assertIn("retrying with the mapped F8 shortcut", emulator_test)

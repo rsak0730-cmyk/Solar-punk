@@ -258,6 +258,11 @@ find_save_file() {
 
 tap_accessible_control() {
   local label="$1"
+  local activation_mode="${2:-talkback}"
+  if [[ "$activation_mode" != "talkback" && "$activation_mode" != "once" ]]; then
+    echo "Unsupported accessible-control activation mode: $activation_mode" >&2
+    return 2
+  fi
   local device_tree="/sdcard/solarworld-accessible-controls.xml"
   local host_tree="$RUNNER_TEMP/solarworld-accessible-controls.xml"
   "${ADB[@]}" shell uiautomator dump --compressed "$device_tree"
@@ -292,8 +297,48 @@ PY
 )" || return 1
   local x y
   read -r x y <<< "$coordinates"
-  printf 'Activating accessible control %s at %s,%s.\n' "$label" "$x" "$y"
-  tap_at_coordinates "$x" "$y"
+  printf 'Activating accessible control %s at %s,%s (mode=%s).\n' \
+    "$label" "$x" "$y" "$activation_mode"
+  if [[ "$activation_mode" == "once" ]]; then
+    "${ADB[@]}" shell input tap "$x" "$y"
+  else
+    tap_at_coordinates "$x" "$y"
+  fi
+}
+
+camera_mode_is_visible() {
+  local expected_mode="$1"
+  local device_tree="/sdcard/solarworld-camera-mode.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-camera-mode.xml"
+  "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+    && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1 \
+    && grep -Fq "Camera: $expected_mode" "$host_tree"
+}
+
+wait_for_camera_mode_briefly() {
+  local expected_mode="$1"
+  for _ in $(seq 1 8); do
+    if camera_mode_is_visible "$expected_mode"; then
+      return 0
+    fi
+    sleep 0.25
+  done
+  return 1
+}
+
+activate_camera_control() {
+  local expected_mode="$1"
+  # A TalkBack-enabled emulator may treat the first tap as focus and the next as
+  # activation, while some images deliver both taps as clicks. Camera is a toggle:
+  # blindly sending a double tap can change mode twice and return to the old state.
+  tap_accessible_control "Camera view" once
+  if wait_for_camera_mode_briefly "$expected_mode"; then
+    echo "The first accessible camera tap reached $expected_mode; no duplicate tap was sent."
+    return 0
+  fi
+  echo "The first tap did not change the camera; sending one TalkBack activation tap."
+  tap_accessible_control "Camera view" once
+  wait_for_camera_mode "$expected_mode"
 }
 
 wait_for_camera_mode() {
@@ -311,7 +356,19 @@ wait_for_camera_mode() {
   done
   echo "The Android UI did not report camera mode '$expected_mode'." >&2
   if [[ -f "$host_tree" ]]; then
-    grep -oE 'Camera[^<]*' "$host_tree" | head -n 5 >&2 || true
+    echo "Accessibility node details for camera-related controls:" >&2
+    python3 - "$host_tree" <<'PY' >&2
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = ET.parse(Path(sys.argv[1])).getroot()
+for node in root.iter("node"):
+    text = node.attrib.get("text", "").strip()
+    description = node.attrib.get("content-desc", "").strip()
+    if "camera" in text.lower() or "view" in text.lower() or "camera" in description.lower():
+        print({key: node.attrib.get(key, "") for key in ("text", "content-desc", "bounds", "clickable", "focusable", "focused", "selected")})
+PY
   fi
   return 1
 }
@@ -439,8 +496,7 @@ printf 'App-local save file: %s\n' "$save_relative_path"
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-before.json"
 
 # Toggle the camera to create a real dirty gameplay snapshot, then background the app.
-tap_accessible_control "Camera view"
-wait_for_camera_mode "First person"
+activate_camera_control "First person"
 "${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
 sleep "$SUSPEND_SECONDS"
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-pause.json"
@@ -487,8 +543,7 @@ wait_for_resumed_activity
 launch_app
 sleep 10
 wait_for_camera_mode "First person" # Cold relaunch should restore the paused first-person state.
-tap_accessible_control "Camera view" # Toggle the restored first-person mode back to third-person.
-wait_for_camera_mode "Third person"
+activate_camera_control "Third person"
 "${ADB[@]}" shell input keyevent KEYCODE_HOME
 sleep 3
 copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json"

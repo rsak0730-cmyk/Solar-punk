@@ -95,6 +95,37 @@ capture() {
   else
     printf '\nThe emulator QA script did not create %s.\n' "$runtime_log"
   fi
+
+  for ui_tree in \
+    solarworld-accessible-controls.xml \
+    solarworld-camera-mode.xml \
+    solarworld-automation-panel.xml \
+    solarworld-save-failure.xml; do
+    ui_tree_path="$RUNNER_TEMP/$ui_tree"
+    if [[ -s "$ui_tree_path" ]]; then
+      printf '\n--- Android UI hierarchy: %s ---\n' "$ui_tree"
+      capture python3 - "$ui_tree_path" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = ET.parse(Path(sys.argv[1])).getroot()
+for node in root.iter("node"):
+    text = node.attrib.get("text", "").strip()
+    description = node.attrib.get("content-desc", "").strip()
+    if text or description:
+        print({
+            "text": text,
+            "content_desc": description,
+            "bounds": node.attrib.get("bounds", ""),
+            "clickable": node.attrib.get("clickable", ""),
+            "focusable": node.attrib.get("focusable", ""),
+            "focused": node.attrib.get("focused", ""),
+            "selected": node.attrib.get("selected", ""),
+        })
+PY
+    fi
+  done
 } 2>&1 | tee "$OUTPUT"
 
 printf '\nAndroid emulator setup diagnostics saved to %s\n' "$OUTPUT"

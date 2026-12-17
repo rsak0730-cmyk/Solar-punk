@@ -39,7 +39,7 @@ def validate_project(root: Path = ROOT) -> list[str]:
         ("application", "config/name"): '"SolarWorld"',
         ("application", "run/main_scene"): '"res://scenes/bootstrap/main.tscn"',
         ("application", "config/icon"): '"res://assets/icons/solarworld_icon.svg"',
-        ("display", "window/handheld/orientation"): "1",
+        ("display", "window/handheld/orientation"): "0",
         ("rendering", "renderer/rendering_method"): '"mobile"',
         ("rendering", "textures/vram_compression/import_etc2_astc"): "true",
     }
