@@ -67,6 +67,92 @@ class Arm64QaReportingTests(unittest.TestCase):
         )
         return json.loads((evidence_dir / "stage-summary.json").read_text(encoding="utf-8"))
 
+    def test_boot_failure_annotation_includes_original_infrastructure_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_root = Path(temp)
+            fake_bin = temp_root / "fake-bin"
+            android_home = temp_root / "android-sdk"
+            avd_home = temp_root / "android-avd"
+            evidence_dir = temp_root / "evidence"
+            fake_bin.mkdir()
+            (android_home / "emulator").mkdir(parents=True)
+            (android_home / "platform-tools").mkdir(parents=True)
+            (android_home / "system-images/android-35/google_apis/arm64-v8a").mkdir(
+                parents=True
+            )
+
+            fake_commands = {
+                "sdkmanager": "#!/bin/sh\nexit 0\n",
+                "avdmanager": """#!/usr/bin/env bash
+set -euo pipefail
+name=''
+while (($#)); do
+  if [[ $1 == --name ]]; then name=$2; shift 2; else shift; fi
+done
+mkdir -p "$ANDROID_AVD_HOME/$name.avd"
+printf 'AvdId=%s\\n' "$name" > "$ANDROID_AVD_HOME/$name.avd/config.ini"
+""",
+            }
+            for name, content in fake_commands.items():
+                script = fake_bin / name
+                script.write_text(content, encoding="utf-8")
+                script.chmod(0o755)
+            fake_adb = android_home / "platform-tools/adb"
+            fake_adb.write_text(
+                """#!/bin/sh
+if [ "$1" = start-server ]; then exit 0; fi
+if [ "$1" = devices ]; then
+  printf 'List of devices attached\\nemulator-5554 unauthorized transport_id:1\\n'
+  exit 0
+fi
+echo "Unexpected synthetic adb arguments: $*" >&2
+exit 1
+""",
+                encoding="utf-8",
+            )
+            fake_adb.chmod(0o755)
+            fake_emulator = android_home / "emulator/emulator"
+            fake_emulator.write_text(
+                """#!/bin/sh
+echo 'synthetic emulator intentionally exits before boot' >&2
+exit 17
+""",
+                encoding="utf-8",
+            )
+            fake_emulator.chmod(0o755)
+
+            env = os.environ.copy()
+            env.update(
+                {
+                    "PATH": f"{fake_bin}{os.pathsep}{env['PATH']}",
+                    "RUNNER_TEMP": str(temp_root / "runner-temp"),
+                    "SOLARWORLD_ANDROID_QA_EVIDENCE_DIR": str(evidence_dir),
+                    "ANDROID_HOME": str(android_home),
+                    "ANDROID_AVD_HOME": str(avd_home),
+                    "ANDROID_SERIAL": "emulator-5554",
+                    "SOLARWORLD_ANDROID_DEBUG_APK": "project.godot",
+                    "SOLARWORLD_ANDROID_COMPATIBILITY_APK": "project.godot",
+                }
+            )
+            result = subprocess.run(
+                ["bash", "tools/ci/run_android_arm64_emulator_qa.sh", "boot_guest"],
+                cwd=ROOT,
+                env=env,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=45,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Original failure log excerpt", result.stdout)
+            self.assertIn("%0A", result.stdout)
+            self.assertIn("unauthorized ADB transport", result.stdout)
+            failure = json.loads((evidence_dir / "failure.json").read_text(encoding="utf-8"))
+            self.assertEqual(failure["stage"], "boot_guest")
+            self.assertEqual(failure["failure_class"], "infrastructure_failure")
+            self.assertIn("unauthorized ADB transport", failure["original_failure_excerpt"])
+
     def test_unstarted_stages_are_reported_without_claiming_acceptance(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             summary = self.run_finalizer(Path(temp), {})
@@ -78,6 +164,24 @@ class Arm64QaReportingTests(unittest.TestCase):
         self.assertTrue(
             all(item["duration_seconds"] == 0 for item in summary["stages"])
         )
+
+    def test_finalizer_surfaces_stage_log_excerpt_when_stage_recorder_is_interrupted(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_root = Path(temp)
+            logs = temp_root / "runner" / "evidence" / "logs"
+            logs.mkdir(parents=True)
+            (logs / "boot_guest.log").write_text(
+                "Guest boot started.\nINFRASTRUCTURE_FAILURE: synthetic <boot> failure.\n",
+                encoding="utf-8",
+            )
+            summary = self.run_finalizer(temp_root, {"boot_guest": "failure"})
+            step_summary = (temp_root / "step-summary.md").read_text(encoding="utf-8")
+
+        excerpt = summary["primary_failure"]["original_failure_excerpt"]
+        self.assertIn("synthetic <boot> failure", excerpt)
+        self.assertIn("Bounded original failure-log excerpt", step_summary)
+        self.assertIn("synthetic &lt;boot&gt; failure", step_summary)
+        self.assertNotIn("synthetic <boot> failure", step_summary)
 
     def test_interrupted_outer_stage_is_not_mislabeled_as_application_failure(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -20,8 +20,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: solarworld-validation-${{ github.ref }}
-  cancel-in-progress: true
+  group: solarworld-validation-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.run_arm64_emulator_probe == true && 'arm64-probe' || 'full-validation' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.run_arm64_emulator_probe != true }}
 
 jobs:
   validate-and-export:

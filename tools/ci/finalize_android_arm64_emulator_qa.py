@@ -9,6 +9,7 @@ import platform
 import shutil
 import subprocess
 from datetime import datetime, timezone
+from html import escape as html_escape
 from pathlib import Path
 
 RUNNER_TEMP = Path(os.environ.get("RUNNER_TEMP", "/tmp"))
@@ -296,6 +297,33 @@ def load_preflight_results() -> list[dict[str, str]]:
     ]
 
 
+def read_stage_log_excerpt(stage: str) -> str | None:
+    if stage not in {stage_id for stage_id, _ in STAGES}:
+        return None
+    path = LOG_DIR / f"{stage}.log"
+    if not path.is_file():
+        return None
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    markers = (
+        "INFRASTRUCTURE_TIMEOUT:",
+        "INFRASTRUCTURE_COMMAND_TIMEOUT:",
+        "INFRASTRUCTURE_FAILURE:",
+        "APPLICATION_PACKAGE_FAILURE:",
+        "APPLICATION_FAILURE:",
+    )
+    matching = [
+        index for index, line in enumerate(lines)
+        if any(marker in line for marker in markers)
+    ]
+    if matching:
+        index = matching[-1]
+        excerpt = "\n".join(lines[max(0, index - 5) : index + 6])
+    else:
+        excerpt = "\n".join(lines[-20:])
+    excerpt = excerpt[-4000:]
+    return excerpt or None
+
+
 def write_summary(
     results: list[dict[str, object]], preflight: list[dict[str, str]]
 ) -> None:
@@ -350,6 +378,16 @@ def write_summary(
                     ),
                 }
 
+    if failure_record is not None:
+        failure_stage = str(failure_record.get("stage", ""))
+        if not failure_record.get("original_failure_excerpt"):
+            excerpt = read_stage_log_excerpt(failure_stage)
+            if excerpt:
+                failure_record["original_failure_excerpt"] = excerpt
+        stage_log = LOG_DIR / f"{failure_stage}.log"
+        if stage_log.is_file():
+            failure_record.setdefault("stage_log", str(stage_log))
+
     payload = {
         "head_sha": os.environ.get("GITHUB_SHA", "unknown"),
         "run_id": os.environ.get("GITHUB_RUN_ID", "unknown"),
@@ -399,6 +437,24 @@ def write_summary(
                 duration=item.get("duration_seconds", 0),
             )
         )
+    if failure_record is not None:
+        lines.extend(["", "### Primary failure details", ""])
+        failure_stage = html_escape(str(failure_record.get("stage", "unknown")))
+        failure_class = html_escape(str(failure_record.get("failure_class", "unknown")))
+        lines.append(f"- Stage: `{failure_stage}`")
+        lines.append(f"- Failure class: `{failure_class}`")
+        excerpt = failure_record.get("original_failure_excerpt")
+        if excerpt:
+            lines.extend(
+                [
+                    "",
+                    "Bounded original failure-log excerpt:",
+                    "",
+                    "<pre>",
+                    html_escape(str(excerpt), quote=False),
+                    "</pre>",
+                ]
+            )
     lines.extend(
         [
             "",

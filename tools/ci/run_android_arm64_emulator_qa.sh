@@ -66,8 +66,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 path = Path(sys.argv[1])
-if path.exists():
-    raise SystemExit(0)  # Preserve the first, original failure evidence.
 log_path = Path(sys.argv[5])
 excerpt = ""
 if log_path.is_file():
@@ -79,7 +77,10 @@ if log_path.is_file():
         "APPLICATION_PACKAGE_FAILURE:",
         "APPLICATION_FAILURE:",
     )
-    matching = [line for line in lines if any(marker in line for marker in markers)]
+    matching = [
+        index for index, line in enumerate(lines)
+        if any(marker in line for marker in markers)
+    ]
     timeout_log_name = {
         "install_mobile": "adb-timeouts-install.log",
         "launch_mobile": "adb-timeouts-launch.log",
@@ -94,12 +95,26 @@ if log_path.is_file():
                 encoding="utf-8", errors="replace"
             ).splitlines()
     if matching:
-        excerpt = matching[-1]
+        marker_index = matching[-1]
+        excerpt = "\n".join(lines[max(0, marker_index - 5):marker_index + 6])
     elif timeout_lines:
         excerpt = timeout_lines[-1]
     else:
         excerpt = "\n".join(lines[-20:])
     excerpt = excerpt[-4000:]
+
+if path.exists():
+    # Preserve the earliest failure's stage, class, and message while enriching its evidence.
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise SystemExit(0)
+    payload.setdefault("stage_log", str(log_path))
+    if excerpt and not payload.get("original_failure_excerpt"):
+        payload["original_failure_excerpt"] = excerpt
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    raise SystemExit(0)
+
 payload = {
     "stage": sys.argv[2],
     "failure_class": sys.argv[3],
@@ -181,8 +196,29 @@ finish_stage() {
         ;;
     esac
     record_failure "$failure_class" "$message"
-    printf '::error title=ARM64 QA %s::Stage %s: %s (class=%s). Log: %s\n' \
-      "$stage_status" "$STAGE" "$message" "$failure_class" "$STAGE_LOG"
+    local original_excerpt annotation_excerpt
+    original_excerpt="$(python3 - "$EVIDENCE_DIR/failure.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+try:
+    payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError):
+    payload = {}
+print(payload.get("original_failure_excerpt") or "", end="")
+PY
+)"
+    annotation_excerpt="${original_excerpt//%/%25}"
+    annotation_excerpt="${annotation_excerpt//$'\r'/%0D}"
+    annotation_excerpt="${annotation_excerpt//$'\n'/%0A}"
+    if [[ -n "$annotation_excerpt" ]]; then
+      printf '::error title=ARM64 QA %s::Stage %s: %s (class=%s). Log: %s. Original failure log excerpt: %s\n' \
+        "$stage_status" "$STAGE" "$message" "$failure_class" "$STAGE_LOG" "$annotation_excerpt"
+    else
+      printf '::error title=ARM64 QA %s::Stage %s: %s (class=%s). Log: %s\n' \
+        "$stage_status" "$STAGE" "$message" "$failure_class" "$STAGE_LOG"
+    fi
   fi
   python3 - "$STAGE_RECORD" "$end_utc" "$end_epoch" "$duration" "$stage_status" \
     "$failure_class" "$status" "$message" <<'PY'
