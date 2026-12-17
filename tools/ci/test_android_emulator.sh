@@ -81,6 +81,10 @@ enable_talkback() {
     echo "The Google Play emulator image does not provide the TalkBack package." >&2
     return 1
   fi
+  if ! "${ADB[@]}" shell pm grant "$TALKBACK_PACKAGE" android.permission.POST_NOTIFICATIONS; then
+    echo "Could not pre-grant TalkBack's notification permission before enabling the service." >&2
+    return 1
+  fi
   "${ADB[@]}" shell settings put secure enabled_accessibility_services "$TALKBACK_COMPONENT"
   "${ADB[@]}" shell settings put secure accessibility_enabled 1
   "${ADB[@]}" shell settings put secure touch_exploration_enabled 1

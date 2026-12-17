@@ -159,6 +159,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('"accessibility suite" in joined_labels', emulator_test)
         self.assertIn("don’t allow", emulator_test)
         self.assertIn("enable_talkback", emulator_test)
+        self.assertIn('pm grant "$TALKBACK_PACKAGE" android.permission.POST_NOTIFICATIONS', emulator_test)
         self.assertIn('grep -Fxq "package:$TALKBACK_PACKAGE" <<<"$installed_packages"', emulator_test)
         self.assertNotIn("pm list packages | tr -d '\\r' | grep -Fxq", emulator_test)
         self.assertIn("touch_exploration_enabled 1", emulator_test)
