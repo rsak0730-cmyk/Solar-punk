@@ -157,6 +157,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("dismiss_fullscreen_prompt", emulator_test)
         self.assertIn('node.attrib.get("text", "").strip() != "Got it"', emulator_test)
         self.assertIn("enable_talkback", emulator_test)
+        self.assertIn('grep -Fxq "package:$TALKBACK_PACKAGE" <<<"$installed_packages"', emulator_test)
+        self.assertNotIn("pm list packages | tr -d '\\r' | grep -Fxq", emulator_test)
         self.assertIn("touch_exploration_enabled 1", emulator_test)
         self.assertIn("touch_exploration_enabled | tr -d", emulator_test)
         enable_talkback_at = emulator_test.index("\nenable_talkback\n")

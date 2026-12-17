@@ -70,11 +70,14 @@ wait_for_app() {
 }
 
 enable_talkback() {
-  if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$TALKBACK_PACKAGE"; then
+  local installed_packages
+  installed_packages="$("${ADB[@]}" shell pm list packages | tr -d '\r')"
+  if ! grep -Fxq "package:$TALKBACK_PACKAGE" <<<"$installed_packages"; then
     "${ADB[@]}" shell pm install-existing --user 0 "$TALKBACK_PACKAGE" >/dev/null 2>&1 || true
+    installed_packages="$("${ADB[@]}" shell pm list packages | tr -d '\r')"
   fi
-  if ! "${ADB[@]}" shell pm list packages | tr -d '\r' | grep -Fxq "package:$TALKBACK_PACKAGE"; then
-    "${ADB[@]}" shell pm list packages | grep -i 'talkback\|accessibility' || true
+  if ! grep -Fxq "package:$TALKBACK_PACKAGE" <<<"$installed_packages"; then
+    printf '%s\n' "$installed_packages" | grep -i 'talkback\\|accessibility' || true
     echo "The Google Play emulator image does not provide the TalkBack package." >&2
     return 1
   fi
