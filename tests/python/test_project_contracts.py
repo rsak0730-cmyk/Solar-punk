@@ -148,6 +148,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("svc wifi disable", emulator_test)
         self.assertIn("svc data disable", emulator_test)
         self.assertIn("enabled_accessibility_services", emulator_test)
+        self.assertIn("settings delete secure enabled_accessibility_services", emulator_test)
+        self.assertNotIn('settings put secure enabled_accessibility_services ""', emulator_test)
         self.assertIn("Camera view", emulator_test)
         self.assertNotIn("input keyevent 141", emulator_test)
         self.assertIn("solarworld-mobile-x86_64-debug.apk", emulator_test)

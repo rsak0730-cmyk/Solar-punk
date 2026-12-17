@@ -494,7 +494,7 @@ print("Runtime node labels:", " | ".join(values))
 PY
 
 # Restore the emulator's accessibility setting before testing the second renderer.
-"${ADB[@]}" shell settings put secure enabled_accessibility_services ""
+"${ADB[@]}" shell settings delete secure enabled_accessibility_services
 "${ADB[@]}" shell settings put secure accessibility_enabled 0
 "${ADB[@]}" shell settings put secure touch_exploration_enabled 0
 "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
