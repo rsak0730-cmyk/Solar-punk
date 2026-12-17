@@ -218,7 +218,7 @@ target = sys.argv[2]
 root = ET.parse(Path(sys.argv[1])).getroot()
 for node in root.iter("node"):
     labels = (node.attrib.get("text", "").strip(), node.attrib.get("content-desc", "").strip())
-    if target not in labels:
+    if not any(label == target or label.startswith(f"{target}:") for label in labels):
         continue
     bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
     if bounds:
