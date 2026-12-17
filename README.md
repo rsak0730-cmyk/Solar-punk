@@ -2,7 +2,7 @@
 
 SolarWorld is an original Android-first, offline single-player 3D floating-island game. Its feature requirements, public-reference boundaries, dependencies and completion rules are recorded in [`docs/TECHNICAL_SPECIFICATION.md`](docs/TECHNICAL_SPECIFICATION.md) and [`docs/FEATURE_PARITY_TRACKER.md`](docs/FEATURE_PARITY_TRACKER.md). The original Solarpunk reference informs documented behavior only; this repository contains no copied proprietary code, maps, models, dialogue, music or UI artwork. Multiplayer remains a later release phase.
 
-## Current milestone: Automation & Fishing (M7 — exact-head CI and approved layout captures pass; device/parity gates remain open)
+## Current milestone: Automation & Fishing (M7 — historical exact-head code CI and approved layout captures pass; staged ARM64 and device/parity gates remain open)
 
 The game opens on **Solstice Reach**, one fixed handcrafted home island. M3/M4 provide the original player/camera, touch controls, resource and inventory loops, construction persistence and base recipes. M5 adds the bounded farming/animal prototype: two soil/crop definitions, plots, watering/harvest, a Raincatch Cistern, Farm Basket, one Mossback Forager, and keyboard/mobile Farm-panel actions. M6 adds original solar/wind generation, battery storage, wireless relays, a power-gated Smart Workbench, and live energy UI.
 

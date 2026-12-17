@@ -1,4 +1,4 @@
-name: M7 hosted ARM64 Android-emulator probe
+name: M7 staged ARM64 Android-emulator probe
 
 on:
   workflow_dispatch:
@@ -7,26 +7,62 @@ on:
 permissions:
   contents: read
 
+# Keep any preceding failure intact; a later manual probe must not cancel it.
 concurrency:
   group: solarworld-arm64-emulator-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   arm64-emulator:
-    name: ARM64 Android guest interaction on API 35 emulator
+    name: Staged ARM64 Android guest and offline app QA (API 35)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 130
+    env:
+      ANDROID_SERIAL: emulator-5554
+      SOLARWORLD_ANDROID_DEBUG_APK: build/android/solarworld-mobile-debug.apk
+      SOLARWORLD_ANDROID_COMPATIBILITY_APK: build/android/solarworld-compatibility-debug.apk
+      SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a
+      SOLARWORLD_ANDROID_ENABLE_TALKBACK: "false"
+      SOLARWORLD_ANDROID_SUSPEND_SECONDS: "15"
+      SOLARWORLD_ANDROID_ADB_TIMEOUT_SECONDS: "20"
     steps:
       - name: Check out the current branch
+        id: checkout
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Initialize diagnostic evidence bundle
+        id: initialize_evidence
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          evidence_dir="$RUNNER_TEMP/solarworld-arm64-emulator-evidence"
+          avd_home="$RUNNER_TEMP/solarworld-arm64-avd"
+          mkdir -p "$evidence_dir/logs" "$evidence_dir/stages" "$evidence_dir/performance"
+          {
+            printf 'SOLARWORLD_ANDROID_QA_EVIDENCE_DIR=%s\n' "$evidence_dir"
+            printf 'ANDROID_AVD_HOME=%s\n' "$avd_home"
+          } >> "$GITHUB_ENV"
+          {
+            printf 'run_id=%s\n' "$GITHUB_RUN_ID"
+            printf 'run_attempt=%s\n' "$GITHUB_RUN_ATTEMPT"
+            printf 'head_sha=%s\n' "$GITHUB_SHA"
+            printf 'ref=%s\n' "$GITHUB_REF"
+            printf 'recorded_at_utc=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          } > "$evidence_dir/run-metadata.txt"
+          printf 'Initialized ARM64 staged-QA artifact directory: %s\n' "$evidence_dir"
+
       - name: Set up JDK 17
+        id: setup_jdk
+        timeout-minutes: 5
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android command-line and platform tools
+        id: setup_android
+        timeout-minutes: 5
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           cmdline-tools-version: "15859902"
@@ -34,11 +70,12 @@ jobs:
           log-accepted-android-sdk-licenses: false
 
       - name: Install pinned Android build tools and API 35 ARM64 system image
+        id: android_sdk
+        timeout-minutes: 12
         run: |
           set -Eeuo pipefail
           source tools/versions.env
           evidence_dir="$RUNNER_TEMP/solarworld-arm64-emulator-evidence"
-          mkdir -p "$evidence_dir"
           sdk_log="$evidence_dir/sdk-install.log"
           : > "$sdk_log"
           report_sdk_failure() {
@@ -61,10 +98,10 @@ jobs:
               "build-tools;${ANDROID_BUILD_TOOLS}" \
               "ndk;${ANDROID_NDK_VERSION}" \
               "cmake;${ANDROID_CMAKE_VERSION}" \
-              "platforms;android-35" \
-              "emulator" \
-              "platform-tools" \
-              "system-images;android-35;google_apis;arm64-v8a"
+              'platforms;android-35' \
+              'emulator' \
+              'platform-tools' \
+              'system-images;android-35;google_apis;arm64-v8a'
             test -x "$ANDROID_HOME/emulator/emulator"
             test -x "$ANDROID_HOME/platform-tools/adb"
             test -d "$ANDROID_HOME/system-images/android-35/google_apis/arm64-v8a"
@@ -74,49 +111,107 @@ jobs:
           trap - ERR
 
       - name: Install checksum-verified official Godot 4.8 for the runner architecture
-        run: bash tools/ci/install_official_godot.sh
-
-      - name: Export and verify Mobile and Compatibility ARM64 debug APKs
+        id: godot_install
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          mkdir -p build/android
-          "$GODOT_BIN" --headless --editor --path . --quit
-          "$GODOT_BIN" --headless --path . \
-            --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk
-          bash tools/ci/verify_android_apk.sh \
-            build/android/solarworld-mobile-debug.apk arm64-v8a
-          python3 tools/export_android.py \
-            --renderer compatibility \
-            --configuration debug \
-            --godot "$GODOT_BIN"
-          bash tools/ci/verify_android_apk.sh \
-            build/android/solarworld-compatibility-debug.apk arm64-v8a
+          bash tools/ci/install_official_godot.sh 2>&1 \
+            | tee "$RUNNER_TEMP/solarworld-arm64-emulator-evidence/godot-install.log"
 
-      - name: Confirm x86_64 host and ARM64 guest emulation mode
+      - name: Export and verify Mobile and Compatibility ARM64 debug APKs
+        id: export_apks
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          evidence_dir="$RUNNER_TEMP/solarworld-arm64-emulator-evidence"
+          mkdir -p build/android
+          {
+            "$GODOT_BIN" --headless --editor --path . --quit
+            "$GODOT_BIN" --headless --path . \
+              --export-debug 'Android - ARM64 APK' build/android/solarworld-mobile-debug.apk
+            bash tools/ci/verify_android_apk.sh \
+              build/android/solarworld-mobile-debug.apk arm64-v8a
+            python3 tools/export_android.py \
+              --renderer compatibility \
+              --configuration debug \
+              --godot "$GODOT_BIN"
+            bash tools/ci/verify_android_apk.sh \
+              build/android/solarworld-compatibility-debug.apk arm64-v8a
+          } 2>&1 | tee "$evidence_dir/apk-export-verification.log"
+
+      - name: Confirm x86_64 host and software CPU emulation mode
+        id: host_verify
+        timeout-minutes: 2
         run: |
           set -euo pipefail
           if [[ "$(uname -m)" != 'x86_64' ]]; then
-            echo "The Android emulator host must be x86_64; found $(uname -m)." >&2
+            echo "The API 35 ARM64 emulator host must be x86_64; found $(uname -m)." >&2
             exit 1
           fi
-          echo 'The Android emulator guest is arm64-v8a; x86_64 KVM cannot accelerate it, so software CPU emulation is required.'
+          echo 'The ARM64 guest runs on the supported x86_64 SDK host with explicit QEMU software CPU emulation (-accel off).'
 
-      - name: Boot API 35 ARM64 emulator and exercise offline APK flows
-        id: arm64_emulator
-        timeout-minutes: 75
+      - name: 1. Boot ARM64 guest (bounded infrastructure stage)
+        id: boot_guest
+        timeout-minutes: 13
+        run: bash tools/ci/run_android_arm64_emulator_qa.sh boot_guest
+
+      - name: 2. Verify guest readiness, API 35 and native ARM64 ABI
+        id: verify_guest
+        timeout-minutes: 5
+        run: bash tools/ci/run_android_arm64_emulator_qa.sh verify_guest
+
+      - name: 3. Install Mobile APK and verify both APK packages and installed metadata
+        id: install_mobile
+        timeout-minutes: 8
+        run: bash tools/ci/run_android_arm64_emulator_qa.sh install_mobile
+
+      - name: 4. Launch Mobile app and verify foreground process health
+        id: launch_mobile
+        timeout-minutes: 6
+        run: bash tools/ci/run_android_arm64_emulator_qa.sh launch_mobile
+
+      - name: 5. Verify offline save, pause, cold relaunch and restored state
+        id: offline_lifecycle
+        timeout-minutes: 15
+        run: bash tools/ci/run_android_arm64_emulator_qa.sh offline_lifecycle
+
+      - name: 6. Install Compatibility APK and verify launch/process health
+        id: compatibility_smoke
+        timeout-minutes: 8
+        run: bash tools/ci/run_android_arm64_emulator_qa.sh compatibility_smoke
+
+      - name: Capture Android system/application logs and finalize every stage result
+        id: finalize_diagnostics
+        if: always()
+        timeout-minutes: 8
         env:
-          SOLARWORLD_ANDROID_DEBUG_APK: build/android/solarworld-mobile-debug.apk
-          SOLARWORLD_ANDROID_COMPATIBILITY_APK: build/android/solarworld-compatibility-debug.apk
-          SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a
-          SOLARWORLD_ANDROID_ENABLE_TALKBACK: "false"
-          SOLARWORLD_ANDROID_SUSPEND_SECONDS: "15"
-        run: bash tools/ci/run_android_arm64_emulator_qa.sh
+          ARM64_PREFLIGHT_CHECKOUT: ${{ steps.checkout.outcome }}
+          ARM64_PREFLIGHT_EVIDENCE: ${{ steps.initialize_evidence.outcome }}
+          ARM64_PREFLIGHT_JDK: ${{ steps.setup_jdk.outcome }}
+          ARM64_PREFLIGHT_ANDROID_SETUP: ${{ steps.setup_android.outcome }}
+          ARM64_PREFLIGHT_ANDROID_SDK: ${{ steps.android_sdk.outcome }}
+          ARM64_PREFLIGHT_GODOT: ${{ steps.godot_install.outcome }}
+          ARM64_PREFLIGHT_APK_EXPORT: ${{ steps.export_apks.outcome }}
+          ARM64_PREFLIGHT_HOST_VERIFY: ${{ steps.host_verify.outcome }}
+          ARM64_STEP_BOOT_GUEST: ${{ steps.boot_guest.outcome }}
+          ARM64_STEP_VERIFY_GUEST: ${{ steps.verify_guest.outcome }}
+          ARM64_STEP_INSTALL_MOBILE: ${{ steps.install_mobile.outcome }}
+          ARM64_STEP_LAUNCH_MOBILE: ${{ steps.launch_mobile.outcome }}
+          ARM64_STEP_OFFLINE_LIFECYCLE: ${{ steps.offline_lifecycle.outcome }}
+          ARM64_STEP_COMPATIBILITY_SMOKE: ${{ steps.compatibility_smoke.outcome }}
+        run: python3 tools/ci/finalize_android_arm64_emulator_qa.py
 
-      - name: Upload ARM64 emulator interaction and performance evidence
+      - name: Stop ARM64 emulator after evidence capture
+        if: always()
+        timeout-minutes: 2
+        run: bash tools/ci/stop_android_arm64_emulator.sh
+
+      - name: Upload staged ARM64 emulator diagnostics and test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: solarworld-arm64-emulator-evidence-${{ github.sha }}
+          name: solarworld-arm64-staged-emulator-evidence-${{ github.sha }}
           path: ${{ runner.temp }}/solarworld-arm64-emulator-evidence/
           if-no-files-found: warn
           retention-days: 14
+          compression-level: 6

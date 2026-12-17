@@ -211,10 +211,11 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('input tap $x $y; sleep 0.12; input tap $x $y', emulator_test)
         self.assertIn("double-tap window", emulator_test)
         talkback_gate_at = emulator_test.index('if [[ "$ENABLE_TALKBACK" == "true" ]]')
-        first_launch_at = emulator_test.index("\nlaunch_app\n", talkback_gate_at)
+        first_launch_at = emulator_test.index("\n  launch_app\n", talkback_gate_at)
         self.assertLess(talkback_gate_at, first_launch_at)
         self.assertIn("wait_for_resumed_activity", emulator_test)
-        self.assertIn('sleep "$SUSPEND_SECONDS"', emulator_test)
+        self.assertIn('echo "APPLICATION_FAILURE: SolarWorld did not remain running on the Android emulator."', emulator_test)
+        self.assertIn("sleep \"$SUSPEND_SECONDS\"", emulator_test)
         self.assertIn("capture_performance_snapshot", emulator_test)
         self.assertIn('shell dumpsys meminfo "$PACKAGE_ID"', emulator_test)
         self.assertIn('shell dumpsys gfxinfo "$PACKAGE_ID"', emulator_test)
@@ -222,7 +223,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("uiautomator dump --compressed", emulator_test)
         self.assertIn("wait_for_accessible_game_hud", emulator_test)
         self.assertIn('grep -Fq "Save game" "$host_tree"', emulator_test)
-        self.assertIn("sleep 12\ndismiss_android_startup_prompts", emulator_test)
+        self.assertIn("sleep 12\n  dismiss_android_startup_prompts", emulator_test)
         self.assertIn('label.startswith(f"{target}:")', emulator_test)
         self.assertIn('tap_accessible_control "Save game"', emulator_test)
         self.assertIn('tap_accessible_control "Camera view" once', emulator_test)
@@ -237,7 +238,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('node.attrib.get("content-desc", "").strip()', emulator_diagnostics)
         self.assertIn('grep -Fq "Camera: $expected_mode" "$host_tree"', emulator_test)
         self.assertIn("wait_for_automation_panel", emulator_test)
-        self.assertIn("retrying with the mapped F8 shortcut", emulator_test)
+        self.assertNotIn("retrying with the mapped F8 shortcut", emulator_test)
+        self.assertNotIn("KEYCODE_F8", emulator_test)
         self.assertIn('tap_accessible_control "Automation and Fishing management"', emulator_test)
         self.assertIn('"Select an automation device"', emulator_test)
         self.assertIn('"No automation device is available on this island."', emulator_test)
@@ -253,7 +255,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('"--editor"', exporter)
         self.assertIn("--abi x86_64", workflow)
 
-    def test_manual_hosted_arm64_emulator_probe_is_separate_and_device_interactive(self) -> None:
+    def test_manual_hosted_arm64_probe_uses_bounded_independent_stages_and_preserves_evidence(self) -> None:
         workflow = (ROOT / ".github/workflows/m7-arm64-emulator-probe.yml").read_text(
             encoding="utf-8"
         )
@@ -263,21 +265,95 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("run_arm64_emulator_probe", dispatcher)
         self.assertIn("uses: ./.github/workflows/m7-arm64-emulator-probe.yml", dispatcher)
         self.assertIn("runs-on: ubuntu-24.04", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+        self.assertIn("timeout-minutes: 130", workflow)
         self.assertIn("system-images;android-35;google_apis;arm64-v8a", workflow)
-        self.assertIn("software CPU emulation is required", workflow)
+        self.assertIn("-accel off", workflow)
         self.assertIn("SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a", workflow)
-        self.assertIn("run_android_arm64_emulator_qa.sh", workflow)
+        for stage in (
+            "boot_guest",
+            "verify_guest",
+            "install_mobile",
+            "launch_mobile",
+            "offline_lifecycle",
+            "compatibility_smoke",
+        ):
+            with self.subTest(stage=stage):
+                self.assertIn(f"id: {stage}", workflow)
+                self.assertIn(f"run_android_arm64_emulator_qa.sh {stage}", workflow)
+        self.assertNotIn("timeout-minutes: 75", workflow)
+        self.assertIn("if: always()", workflow)
+        self.assertIn("finalize_android_arm64_emulator_qa.py", workflow)
+        self.assertIn("ARM64_PREFLIGHT_ANDROID_SDK: ${{ steps.android_sdk.outcome }}", workflow)
+        self.assertIn("ARM64_PREFLIGHT_APK_EXPORT: ${{ steps.export_apks.outcome }}", workflow)
+        self.assertIn("Upload staged ARM64 emulator diagnostics and test evidence", workflow)
+        self.assertIn("if-no-files-found: warn", workflow)
+        job_environment = workflow.split("    steps:", maxsplit=1)[0]
+        self.assertNotIn("runner.temp", job_environment)
+        self.assertIn("SOLARWORLD_ANDROID_QA_EVIDENCE_DIR=%s", workflow)
+        self.assertIn("ANDROID_AVD_HOME=%s", workflow)
         self.assertIn("sdk-install.log", workflow)
         self.assertIn("ARM64 Android SDK setup failed", workflow)
         self.assertNotIn("GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD", workflow)
-        arm64_setup = (ROOT / "tools/ci/run_android_arm64_emulator_qa.sh").read_text(
+
+        stage_runner = (ROOT / "tools/ci/run_android_arm64_emulator_qa.sh").read_text(
             encoding="utf-8"
         )
-        self.assertIn("google_apis;arm64-v8a", arm64_setup)
-        self.assertIn("primary_abi", arm64_setup)
-        self.assertIn("test_android_emulator.sh", arm64_setup)
-        self.assertIn("arm64-v8a", arm64_setup)
-        self.assertIn("EMULATOR_ARGS+=(-accel off)", arm64_setup)
+        phase_runner = (ROOT / "tools/ci/run_android_arm64_emulator_qa_phase.sh").read_text(
+            encoding="utf-8"
+        )
+        for stage in (
+            "boot_guest",
+            "verify_guest",
+            "install_mobile",
+            "launch_mobile",
+            "offline_lifecycle",
+            "compatibility_smoke",
+        ):
+            with self.subTest(stage=stage):
+                self.assertIn(stage, stage_runner)
+                self.assertIn(stage, workflow)
+        self.assertIn("STAGE_BUDGET_SECONDS=600", stage_runner)
+        self.assertIn("STAGE_BUDGET_SECONDS=720", stage_runner)
+        self.assertIn("timeout --signal=TERM", stage_runner)
+        self.assertIn("start_utc", stage_runner)
+        self.assertIn("duration_seconds", stage_runner)
+        self.assertIn("sys.boot_completed", phase_runner)
+        self.assertIn("primary_abi", phase_runner)
+        self.assertIn("-accel off", phase_runner)
+        self.assertIn("setsid \"$EMULATOR_BIN\"", phase_runner)
+        self.assertIn("450-second boot deadline", phase_runner)
+        self.assertIn("test_android_emulator.sh", phase_runner)
+        self.assertIn("infrastructure_timeout", stage_runner)
+        self.assertIn("application_test_failure", stage_runner)
+
+        emulator_test = (ROOT / "tools/ci/test_android_emulator.sh").read_text(encoding="utf-8")
+        for phase in ("install", "launch", "offline", "compatibility", "all"):
+            self.assertIn(f'  {phase})', emulator_test)
+        self.assertIn("airplane_mode_on 1", emulator_test)
+        self.assertIn("offline-save-after-pause.json", emulator_test)
+        self.assertIn("offline-save-after-relaunch.json", emulator_test)
+        self.assertIn("wait_for_resumed_activity", emulator_test)
+        self.assertIn("INFRASTRUCTURE_COMMAND_TIMEOUT:", emulator_test)
+        self.assertIn("adb-timeouts-${QA_PHASE}.log", emulator_test)
+        self.assertIn("adb-timeouts-offline.log", stage_runner)
+        self.assertIn("trap capture_phase_diagnostics EXIT", emulator_test)
+        self.assertIn('"$base-system.log"', emulator_test)
+        self.assertIn('"$base-crash.log"', emulator_test)
+        self.assertIn('"$base-application.log"', emulator_test)
+        self.assertIn('"$QA_EVIDENCE_DIR/app-startup.log"', emulator_test)
+        self.assertIn("APPLICATION_FAILURE: SolarWorld did not remain running", emulator_test)
+        self.assertNotIn("retrying with the mapped F8 shortcut", emulator_test)
+        self.assertNotIn("KEYCODE_F8", emulator_test)
+
+        finalizer = (ROOT / "tools/ci/finalize_android_arm64_emulator_qa.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("system-logcat-final.txt", finalizer)
+        self.assertIn("application-log-final.txt", finalizer)
+        self.assertIn("application-crash-buffer-final.txt", finalizer)
+        self.assertIn("stage-summary.json", finalizer)
+        self.assertIn("not physical-device acceptance", finalizer)
         installer = (ROOT / "tools/ci/install_official_godot.sh").read_text(
             encoding="utf-8"
         )

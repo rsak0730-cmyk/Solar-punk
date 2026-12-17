@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/tools/versions.env"
+: "${ANDROID_HOME:?ANDROID_HOME must be configured by setup-android}"
 PACKAGE_ID="com.solarworld.game"
 TALKBACK_PACKAGE="com.google.android.marvin.talkback"
 TALKBACK_COMPONENT="$TALKBACK_PACKAGE/com.google.android.marvin.talkback.TalkBackService"
@@ -13,9 +14,78 @@ ENABLE_TALKBACK="${SOLARWORLD_ANDROID_ENABLE_TALKBACK:-true}"
 SUSPEND_SECONDS="${SOLARWORLD_ANDROID_SUSPEND_SECONDS:-10}"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 ADB_BIN="$ANDROID_HOME/platform-tools/adb"
-ADB=("$ADB_BIN" -s "$SERIAL")
+ADB_TIMEOUT_SECONDS="${SOLARWORLD_ANDROID_ADB_TIMEOUT_SECONDS:-20}"
+ADB=(adb)
 RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
-PERFORMANCE_OUTPUT_DIR="${SOLARWORLD_ANDROID_PERFORMANCE_OUTPUT_DIR:-$RUNNER_TEMP/solarworld-android-performance-evidence}"
+QA_EVIDENCE_DIR="${SOLARWORLD_ANDROID_QA_EVIDENCE_DIR:-$RUNNER_TEMP/solarworld-android-qa-evidence}"
+PERFORMANCE_OUTPUT_DIR="${SOLARWORLD_ANDROID_PERFORMANCE_OUTPUT_DIR:-$QA_EVIDENCE_DIR/performance}"
+QA_PHASE="${1:-all}"
+
+adb() {
+  local status=0
+  if timeout --foreground --signal=TERM --kill-after=5s \
+    "${ADB_TIMEOUT_SECONDS}s" "$ADB_BIN" -s "$SERIAL" "$@"; then
+    return 0
+  else
+    status=$?
+  fi
+  if [[ "$status" -eq 124 || "$status" -eq 137 ]]; then
+    local timeout_message="INFRASTRUCTURE_COMMAND_TIMEOUT: adb -s $SERIAL $1 exceeded ${ADB_TIMEOUT_SECONDS}s."
+    mkdir -p "$QA_EVIDENCE_DIR" 2>/dev/null || true
+    printf '%s\n' "$timeout_message" >> "$QA_EVIDENCE_DIR/adb-timeouts-${QA_PHASE}.log" 2>/dev/null || true
+    printf '%s\n' "$timeout_message" >&2
+  fi
+  return "$status"
+}
+
+capture_phase_diagnostics() {
+  local original_status=$?
+  trap - EXIT
+  mkdir -p "$QA_EVIDENCE_DIR" || exit "$original_status"
+  local label="${QA_PHASE//[^a-zA-Z0-9_-]/_}"
+  local base="$QA_EVIDENCE_DIR/android-${label}"
+  local pid_file="$QA_EVIDENCE_DIR/app.pid"
+  local pid=''
+
+  if timeout --foreground --signal=TERM --kill-after=5s "${ADB_TIMEOUT_SECONDS}s" \
+    "$ADB_BIN" -s "$SERIAL" logcat -b all -d -v threadtime -t 5000 \
+    > "$base-system.log" 2>&1; then
+    :
+  else
+    printf 'Best-effort system logcat capture failed with status %s.\n' "$?" >> "$base-system.log"
+  fi
+  if timeout --foreground --signal=TERM --kill-after=5s "${ADB_TIMEOUT_SECONDS}s" \
+    "$ADB_BIN" -s "$SERIAL" logcat -b crash -d -v threadtime -t 3000 \
+    > "$base-crash.log" 2>&1; then
+    :
+  else
+    printf 'Best-effort crash-buffer capture failed with status %s.\n' "$?" >> "$base-crash.log"
+  fi
+  if timeout --foreground --signal=TERM --kill-after=5s "${ADB_TIMEOUT_SECONDS}s" \
+    "$ADB_BIN" -s "$SERIAL" shell pidof "$PACKAGE_ID" \
+    > "$QA_EVIDENCE_DIR/${label}-current-pid.txt" 2>&1; then
+    pid="$(tr -d '\r' < "$QA_EVIDENCE_DIR/${label}-current-pid.txt" | awk '{print $1}')"
+  fi
+  if [[ -z "$pid" && -s "$pid_file" ]]; then
+    pid="$(head -n 1 "$pid_file")"
+  fi
+  if [[ "$pid" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$pid" > "$pid_file"
+    if timeout --foreground --signal=TERM --kill-after=5s "${ADB_TIMEOUT_SECONDS}s" \
+      "$ADB_BIN" -s "$SERIAL" logcat -b all -d -v threadtime --pid "$pid" -t 3000 \
+      > "$base-application.log" 2>&1; then
+      :
+    else
+      printf 'Best-effort PID-filtered application log capture failed with status %s.\n' \
+        "$?" >> "$base-application.log"
+    fi
+  else
+    printf 'No current or previously recorded application PID was available.\n' \
+      > "$base-application.log"
+  fi
+  exit "$original_status"
+}
+trap capture_phase_diagnostics EXIT
 
 if [[ "$EXPECTED_ABI" != "x86_64" && "$EXPECTED_ABI" != "arm64-v8a" ]]; then
   echo "Unsupported Android emulator ABI expectation: $EXPECTED_ABI" >&2
@@ -29,6 +99,10 @@ if [[ ! "$SUSPEND_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
   echo "SOLARWORLD_ANDROID_SUSPEND_SECONDS must be a positive integer." >&2
   exit 2
 fi
+if [[ ! "$ADB_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "SOLARWORLD_ANDROID_ADB_TIMEOUT_SECONDS must be a positive integer." >&2
+  exit 2
+fi
 
 for artifact in "$DEBUG_APK" "$COMPATIBILITY_APK"; do
   if [[ ! -s "$artifact" ]]; then
@@ -37,41 +111,26 @@ for artifact in "$DEBUG_APK" "$COMPATIBILITY_APK"; do
   fi
 done
 
-"${ADB[@]}" wait-for-device
-for _ in $(seq 1 180); do
-  if [[ "$("${ADB[@]}" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then
-    break
+verify_test_device() {
+  local state boot_completed abi_list api_level
+  state="$("${ADB[@]}" devices | awk -v serial="$SERIAL" '$1 == serial { print $2; exit }')"
+  if [[ "$state" != "device" ]]; then
+    echo "INFRASTRUCTURE_FAILURE: Android emulator ADB state is '${state:-missing}', expected device." >&2
+    return 1
   fi
-  sleep 1
-done
-if [[ "$("${ADB[@]}" shell getprop sys.boot_completed | tr -d '\r')" != "1" ]]; then
-  echo "Android emulator did not finish booting." >&2
-  exit 1
-fi
-abi_list="$("${ADB[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')"
-printf 'Emulator API: %s\nEmulator ABI list: %s\n' \
-  "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" "$abi_list"
-if [[ ",$abi_list," != *",$EXPECTED_ABI,"* ]]; then
-  echo "The emulator image does not advertise $EXPECTED_ABI compatibility for the QA APK." >&2
-  exit 1
-fi
-
-apk_permissions="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump permissions "$DEBUG_APK")"
-printf '%s\n' "$apk_permissions"
-if grep -Fq "android.permission.INTERNET" <<<"$apk_permissions"; then
-  echo "The offline-first Android APK unexpectedly requests Internet permission." >&2
-  exit 1
-fi
-
-"${ADB[@]}" install -r "$DEBUG_APK"
-# Android 15 denies shell broadcasts of AIRPLANE_MODE; set its state and disable radios directly.
-"${ADB[@]}" shell settings put global airplane_mode_on 1
-"${ADB[@]}" shell svc wifi disable >/dev/null
-"${ADB[@]}" shell svc data disable >/dev/null 2>&1 || true
-if [[ "$("${ADB[@]}" shell settings get global airplane_mode_on | tr -d '\r')" != "1" ]]; then
-  echo "Android airplane mode could not be enabled for the offline launch test." >&2
-  exit 1
-fi
+  boot_completed="$("${ADB[@]}" shell getprop sys.boot_completed | tr -d '\r')"
+  if [[ "$boot_completed" != "1" ]]; then
+    echo "INFRASTRUCTURE_FAILURE: Android emulator boot_completed='$boot_completed', expected 1." >&2
+    return 1
+  fi
+  abi_list="$("${ADB[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+  api_level="$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')"
+  printf 'Emulator API: %s\nEmulator ABI list: %s\n' "$api_level" "$abi_list"
+  if [[ ",$abi_list," != *",$EXPECTED_ABI,"* ]]; then
+    echo "INFRASTRUCTURE_FAILURE: emulator does not advertise expected guest ABI $EXPECTED_ABI." >&2
+    return 1
+  fi
+}
 
 wait_for_app() {
   for _ in $(seq 1 90); do
@@ -80,9 +139,10 @@ wait_for_app() {
     fi
     sleep 1
   done
-  "${ADB[@]}" logcat -d -t 250 > "$RUNNER_TEMP/solarworld-android-startup.log"
-  cat "$RUNNER_TEMP/solarworld-android-startup.log" >&2
-  echo "SolarWorld did not remain running on the Android emulator." >&2
+  mkdir -p "$QA_EVIDENCE_DIR"
+  "${ADB[@]}" logcat -d -b all -v threadtime -t 2500 > "$QA_EVIDENCE_DIR/app-startup.log"
+  cat "$QA_EVIDENCE_DIR/app-startup.log" >&2
+  echo "APPLICATION_FAILURE: SolarWorld did not remain running on the Android emulator." >&2
   return 1
 }
 
@@ -130,20 +190,20 @@ enable_talkback() {
   if [[ "$accessibility_enabled" != "1" \
     || "$touch_exploration_enabled" != "1" \
     || "$enabled_services" != *"$TALKBACK_PACKAGE"* ]]; then
-    "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
-    cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
+    "${ADB[@]}" shell dumpsys accessibility > "$QA_EVIDENCE_DIR/accessibility-service-failure.txt"
+    cat "$QA_EVIDENCE_DIR/accessibility-service-failure.txt" >&2
     echo "TalkBack did not become an enabled Android accessibility service." >&2
     return 1
   fi
   for _ in $(seq 1 30); do
-    "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
-    if grep -Fq "$TALKBACK_PACKAGE" "$RUNNER_TEMP/solarworld-accessibility-service.txt"; then
+    "${ADB[@]}" shell dumpsys accessibility > "$QA_EVIDENCE_DIR/accessibility-service.txt"
+    if grep -Fq "$TALKBACK_PACKAGE" "$QA_EVIDENCE_DIR/accessibility-service.txt"; then
       echo "TalkBack is enabled before app input and save verification."
       return 0
     fi
     sleep 1
   done
-  cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
+  cat "$QA_EVIDENCE_DIR/accessibility-service.txt" >&2
   echo "Android AccessibilityManager did not report the enabled TalkBack service." >&2
   return 1
 }
@@ -328,16 +388,18 @@ wait_for_camera_mode_briefly() {
 
 activate_camera_control() {
   local expected_mode="$1"
-  # A TalkBack-enabled emulator may treat the first tap as focus and the next as
-  # activation, while some images deliver both taps as clicks. Camera is a toggle:
-  # blindly sending a double tap can change mode twice and return to the old state.
+  # blindly sending a double tap can change mode twice, so ARM64 sends one.
   tap_accessible_control "Camera view" once
   if wait_for_camera_mode_briefly "$expected_mode"; then
-    echo "The first accessible camera tap reached $expected_mode; no duplicate tap was sent."
+    echo "One accessible camera tap reached $expected_mode."
     return 0
   fi
-  echo "The first tap did not change the camera; sending one TalkBack activation tap."
-  tap_accessible_control "Camera view" once
+  if [[ "$ENABLE_TALKBACK" == "true" ]]; then
+    # With touch exploration enabled, the first tap is focus and this second
+    # event is the planned TalkBack activation—not a retry of the app assertion.
+    echo 'TalkBack focused the camera control; sending its required activation tap.'
+    tap_accessible_control "Camera view" once
+  fi
   wait_for_camera_mode "$expected_mode"
 }
 
@@ -474,34 +536,165 @@ copy_save_file() {
   test -s "$destination"
 }
 
-if [[ "$ENABLE_TALKBACK" == "true" ]]; then
-  enable_talkback
-else
-  echo "TalkBack service setup skipped by explicit ARM64-emulator test configuration; UIAutomator labels and touch input remain tested."
-fi
-"${ADB[@]}" logcat -c
-launch_app
-sleep 12
-dismiss_android_startup_prompts
-wait_for_accessible_game_hud
-if ! tap_accessible_control "Save game"; then
-  report_missing_save "The Android runtime UI tree did not expose the Save game control."
-  exit 1
-fi
-if ! save_relative_path="$(find_save_file 15)"; then
-  report_missing_save "the accessible Save game control was activated, but slot_01.json did not appear."
-  exit 1
-fi
-printf 'App-local save file: %s\n' "$save_relative_path"
-copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-before.json"
+verify_apk_metadata() {
+  local apk="$1"
+  local label="$2"
+  local aapt_bin="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
+  local badging package_id permissions
+  if [[ ! -x "$aapt_bin" ]]; then
+    echo "INFRASTRUCTURE_FAILURE: Android aapt is missing at $aapt_bin." >&2
+    return 1
+  fi
+  bash "$ROOT/tools/ci/verify_android_apk.sh" "$apk" "$EXPECTED_ABI"
+  badging="$("$aapt_bin" dump badging "$apk")"
+  package_id="$(sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" <<< "$badging" | head -n 1)"
+  if [[ "$package_id" != "$PACKAGE_ID" ]]; then
+    echo "APPLICATION_PACKAGE_FAILURE: $label APK package ID '$package_id' differs from '$PACKAGE_ID'." >&2
+    return 1
+  fi
+  permissions="$("$aapt_bin" dump permissions "$apk")"
+  printf '%s\n' "$badging" "$permissions" > "$QA_EVIDENCE_DIR/$label-apk-metadata.txt"
+  if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
+    echo "APPLICATION_PACKAGE_FAILURE: offline-first $label APK unexpectedly requests Internet permission." >&2
+    return 1
+  fi
+  printf 'Verified %s APK package ID=%s, ABI=%s, and no Internet permission.\n' \
+    "$label" "$package_id" "$EXPECTED_ABI"
+}
 
-# Toggle the camera to create a real dirty gameplay snapshot, then background the app.
-activate_camera_control "First person"
-"${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
-sleep "$SUSPEND_SECONDS"
-copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-pause.json"
-python3 - "$RUNNER_TEMP/solarworld-offline-save-before.json" \
-  "$RUNNER_TEMP/solarworld-offline-save-after-pause.json" <<'PY'
+verify_installed_package() {
+  local label="$1"
+  local pm_paths info_path
+  mkdir -p "$QA_EVIDENCE_DIR"
+  pm_paths="$("${ADB[@]}" shell pm path "$PACKAGE_ID" | tr -d '\r')"
+  if ! grep -Eq '^package:.+\.apk$' <<< "$pm_paths"; then
+    echo "APPLICATION_PACKAGE_FAILURE: Android package manager did not report an installed APK for $PACKAGE_ID: $pm_paths" >&2
+    return 1
+  fi
+  info_path="$QA_EVIDENCE_DIR/$label-installed-package.txt"
+  "${ADB[@]}" shell dumpsys package "$PACKAGE_ID" > "$info_path"
+  if ! grep -Fq "$PACKAGE_ID" "$info_path"; then
+    echo "APPLICATION_PACKAGE_FAILURE: dumpsys package did not identify $PACKAGE_ID after install." >&2
+    return 1
+  fi
+  printf '%s\n' "$pm_paths"
+  grep -m 8 -E 'Package \[|versionCode=|versionName=|primaryCpuAbi=|codePath=' "$info_path" || true
+}
+
+run_install_phase() {
+  mkdir -p "$QA_EVIDENCE_DIR"
+  verify_apk_metadata "$DEBUG_APK" mobile
+  verify_apk_metadata "$COMPATIBILITY_APK" compatibility
+  "${ADB[@]}" install -r "$DEBUG_APK"
+  verify_installed_package mobile
+  echo 'Mobile ARM64 APK installation and package-manager verification passed.'
+}
+
+capture_app_process_log() {
+  local label="$1"
+  local pid=""
+  pid="$("${ADB[@]}" shell pidof "$PACKAGE_ID" | tr -d '\r' | awk '{print $1}')"
+  if [[ -n "$pid" ]]; then
+    printf '%s\n' "$pid" > "$QA_EVIDENCE_DIR/app.pid"
+    "${ADB[@]}" logcat -d -b all --pid "$pid" -v threadtime -t 2500 \
+      > "$QA_EVIDENCE_DIR/$label-application.log"
+    printf 'Captured application log for %s PID %s.\n' "$label" "$pid"
+  else
+    printf 'No live %s PID was available; the application log is in the system logcat dump.\n' \
+      "$label" > "$QA_EVIDENCE_DIR/$label-application.log"
+    return 1
+  fi
+}
+
+assert_no_application_crash() {
+  local log_file="$1"
+  if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV|Process .* has died' "$log_file"; then
+    cat "$log_file" >&2
+    echo "APPLICATION_FAILURE: Android application crash evidence appeared in $log_file." >&2
+    return 1
+  fi
+}
+
+run_launch_phase() {
+  mkdir -p "$QA_EVIDENCE_DIR"
+  if [[ "$ENABLE_TALKBACK" == "true" ]]; then
+    enable_talkback
+  else
+    echo 'TalkBack is explicitly disabled for this API 35 google_apis image; UIAutomator accessibility labels and input remain tested.'
+  fi
+  "${ADB[@]}" logcat -c
+  launch_app
+  sleep 12
+  dismiss_android_startup_prompts
+  wait_for_accessible_game_hud
+  wait_for_resumed_activity
+  local pid
+  pid="$("${ADB[@]}" shell pidof "$PACKAGE_ID" | tr -d '\r' | awk '{print $1}')"
+  if [[ -z "$pid" ]]; then
+    echo 'APPLICATION_FAILURE: the app process exited after its initial launch.' >&2
+    return 1
+  fi
+  printf '%s\n' "$pid" > "$QA_EVIDENCE_DIR/app.pid"
+  "${ADB[@]}" logcat -d -b all --pid "$pid" -v threadtime -t 2500 \
+    > "$QA_EVIDENCE_DIR/mobile-launch-application.log"
+  assert_no_application_crash "$QA_EVIDENCE_DIR/mobile-launch-application.log"
+  echo "Mobile app launched, remained alive as PID $pid, and became the resumed foreground activity."
+}
+
+set_offline_mode() {
+  local data_status=0
+  # Android 15 denies shell broadcasts of AIRPLANE_MODE; set state and radios directly.
+  if ! "${ADB[@]}" shell settings put global airplane_mode_on 1; then
+    echo 'INFRASTRUCTURE_FAILURE: Android airplane mode could not be enabled.' >&2
+    return 1
+  fi
+  if ! "${ADB[@]}" shell svc wifi disable >/dev/null; then
+    echo 'INFRASTRUCTURE_FAILURE: Android Wi-Fi could not be disabled for the offline app test.' >&2
+    return 1
+  fi
+  if "${ADB[@]}" shell svc data disable >/dev/null 2>&1; then
+    :
+  else
+    data_status=$?
+    if [[ "$data_status" -eq 124 || "$data_status" -eq 137 ]]; then
+      echo 'INFRASTRUCTURE_COMMAND_TIMEOUT: disabling Android mobile data exceeded the ADB deadline.' >&2
+      return 1
+    fi
+  fi
+  if [[ "$("${ADB[@]}" shell settings get global airplane_mode_on | tr -d '\r')" != "1" ]]; then
+    echo 'INFRASTRUCTURE_FAILURE: Android airplane mode could not be enabled for the offline app test.' >&2
+    return 1
+  fi
+  echo 'Airplane mode is enabled; Wi-Fi and mobile data are disabled for offline app assertions.'
+}
+
+run_offline_phase() {
+  mkdir -p "$QA_EVIDENCE_DIR"
+  set_offline_mode
+  "${ADB[@]}" logcat -c
+  launch_app
+  sleep 12
+  dismiss_android_startup_prompts
+  wait_for_accessible_game_hud
+  if ! tap_accessible_control "Save game"; then
+    report_missing_save 'The Android runtime UI tree did not expose the Save game control.'
+    return 1
+  fi
+  local save_relative_path
+  if ! save_relative_path="$(find_save_file 15)"; then
+    report_missing_save 'the accessible Save game control was activated, but slot_01.json did not appear.'
+    return 1
+  fi
+  printf 'App-local save file: %s\n' "$save_relative_path"
+  copy_save_file "$save_relative_path" "$QA_EVIDENCE_DIR/offline-save-before.json"
+
+  # Toggle the camera once to create a dirty gameplay snapshot, then background the app.
+  activate_camera_control "First person"
+  "${ADB[@]}" shell input keyevent KEYCODE_HOME # Sends the app-pause lifecycle event.
+  sleep "$SUSPEND_SECONDS"
+  copy_save_file "$save_relative_path" "$QA_EVIDENCE_DIR/offline-save-after-pause.json"
+  python3 - "$QA_EVIDENCE_DIR/offline-save-before.json" \
+    "$QA_EVIDENCE_DIR/offline-save-after-pause.json" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -533,22 +726,22 @@ print(
 )
 PY
 
-# Resume the same backgrounded process first, then exercise a separate cold relaunch below.
-launch_app
-wait_for_camera_mode "First person"
-wait_for_resumed_activity
+  # Resume the same backgrounded process before exercising a separate cold relaunch.
+  launch_app
+  wait_for_camera_mode 'First person'
+  wait_for_resumed_activity
 
-# Force-stop and cold-relaunch; a second camera toggle plus pause-save verifies the restored state.
-"${ADB[@]}" shell am force-stop "$PACKAGE_ID"
-launch_app
-sleep 10
-wait_for_camera_mode "First person" # Cold relaunch should restore the paused first-person state.
-activate_camera_control "Third person"
-"${ADB[@]}" shell input keyevent KEYCODE_HOME
-sleep 3
-copy_save_file "$save_relative_path" "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json"
-python3 - "$RUNNER_TEMP/solarworld-offline-save-after-pause.json" \
-  "$RUNNER_TEMP/solarworld-offline-save-after-relaunch.json" <<'PY'
+  # Force-stop and cold-relaunch; require the saved state, then persist a second camera change.
+  "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
+  launch_app
+  sleep 10
+  wait_for_camera_mode 'First person'
+  activate_camera_control "Third person"
+  "${ADB[@]}" shell input keyevent KEYCODE_HOME
+  sleep 3
+  copy_save_file "$save_relative_path" "$QA_EVIDENCE_DIR/offline-save-after-relaunch.json"
+  python3 - "$QA_EVIDENCE_DIR/offline-save-after-pause.json" \
+    "$QA_EVIDENCE_DIR/offline-save-after-relaunch.json" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -574,22 +767,18 @@ reloaded = reloaded_snapshot["data"]
 assert paused["player"]["camera"]["mode"] == "first_person", paused
 assert reloaded["player"]["camera"]["mode"] == "third_person", reloaded
 assert reloaded_snapshot["saved_at_unix"] > paused_snapshot["saved_at_unix"]
-print("Offline cold relaunch restored the saved first-person state; a second toggle and pause-save persisted third-person.")
+print('Offline cold relaunch restored first-person; the second toggle and pause-save persisted third-person.')
 PY
 
-# Use the app's accessible launcher label; TalkBack is enabled on the standard Google Play image.
-launch_app
-sleep 8
-tap_accessible_control "Automation and Fishing management"
-if ! wait_for_automation_panel; then
-  echo "The accessible launcher tap did not open the panel; retrying with the mapped F8 shortcut." >&2
-  "${ADB[@]}" shell input keyevent KEYCODE_F8
+  # A touch-only panel assertion: do not mask a failed launcher tap with a keyboard fallback.
+  launch_app
+  sleep 8
+  tap_accessible_control "Automation and Fishing management"
   wait_for_automation_panel
-fi
-"${ADB[@]}" shell uiautomator dump --compressed /sdcard/solarworld-accessibility.xml
-"${ADB[@]}" pull /sdcard/solarworld-accessibility.xml \
-  "$RUNNER_TEMP/solarworld-accessibility-tree.xml" >/dev/null
-python3 - "$RUNNER_TEMP/solarworld-accessibility-tree.xml" <<'PY'
+  "${ADB[@]}" shell uiautomator dump --compressed /sdcard/solarworld-accessibility.xml
+  "${ADB[@]}" pull /sdcard/solarworld-accessibility.xml \
+    "$QA_EVIDENCE_DIR/accessibility-tree.xml" >/dev/null
+  python3 - "$QA_EVIDENCE_DIR/accessibility-tree.xml" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -612,38 +801,66 @@ missing = [label for label in required if not any(label in value for value in va
 if missing:
     print("Android accessibility tree values:", values)
     raise SystemExit(f"Accessible controls are absent from the Android runtime tree: {missing}")
-print("Android UIAutomator exposed the M7 Automation panel, device selector, close action, and empty-island status in the runtime accessibility tree.")
+print("Android UIAutomator exposed M7 Automation controls, device selector, close action, and empty-island status.")
 print("Runtime node labels:", " | ".join(values))
 PY
-capture_performance_snapshot "mobile-debug-${EXPECTED_ABI}"
+  capture_performance_snapshot "mobile-debug-${EXPECTED_ABI}"
+  capture_app_process_log mobile-offline
+  assert_no_application_crash "$QA_EVIDENCE_DIR/mobile-offline-application.log"
+}
 
-# Restore the emulator's accessibility setting before testing the second renderer.
-"${ADB[@]}" shell settings delete secure enabled_accessibility_services
-"${ADB[@]}" shell settings put secure accessibility_enabled 0
-"${ADB[@]}" shell settings put secure touch_exploration_enabled 0
-"${ADB[@]}" shell am force-stop "$PACKAGE_ID"
-"${ADB[@]}" install -r "$COMPATIBILITY_APK"
-"${ADB[@]}" logcat -c
-launch_app
-sleep 15
-if ! "${ADB[@]}" shell pidof "$PACKAGE_ID" >/dev/null 2>&1; then
-  "${ADB[@]}" logcat -d -t 1200 > "$RUNNER_TEMP/solarworld-compatibility-runtime.log"
-  cat "$RUNNER_TEMP/solarworld-compatibility-runtime.log" >&2
-  echo "The Compatibility APK did not stay running on the Android emulator." >&2
-  exit 1
-fi
-"${ADB[@]}" logcat -d -t 1200 > "$RUNNER_TEMP/solarworld-compatibility-runtime.log"
-if grep -Eiq 'FATAL EXCEPTION|Fatal signal|SIGSEGV' "$RUNNER_TEMP/solarworld-compatibility-runtime.log"; then
-  cat "$RUNNER_TEMP/solarworld-compatibility-runtime.log" >&2
-  echo "The Compatibility renderer emitted an Android process-crash diagnostic." >&2
-  exit 1
-fi
-capture_performance_snapshot "compatibility-debug-${EXPECTED_ABI}"
-if [[ "$ENABLE_TALKBACK" == "true" ]]; then
-  accessibility_result="TalkBack runtime-tree assertions"
-else
-  accessibility_result="Android UIAutomator accessibility-tree assertions (screen reader not enabled)"
-fi
-printf 'Offline %s Mobile QA APK install/run, %s, background/resume lifecycle, cold-relaunch save/load, and %s Compatibility APK install/run passed on Android API %s.\n' \
-  "$EXPECTED_ABI" "$accessibility_result" "$EXPECTED_ABI" \
-  "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')"
+run_compatibility_phase() {
+  mkdir -p "$QA_EVIDENCE_DIR"
+  # Restore the emulator accessibility setting before testing the second renderer.
+  "${ADB[@]}" shell settings delete secure enabled_accessibility_services
+  "${ADB[@]}" shell settings put secure accessibility_enabled 0
+  "${ADB[@]}" shell settings put secure touch_exploration_enabled 0
+  "${ADB[@]}" shell am force-stop "$PACKAGE_ID"
+  "${ADB[@]}" install -r "$COMPATIBILITY_APK"
+  verify_installed_package compatibility
+  "${ADB[@]}" logcat -c
+  launch_app
+  sleep 15
+  if ! "${ADB[@]}" shell pidof "$PACKAGE_ID" >/dev/null 2>&1; then
+    "${ADB[@]}" logcat -d -b all -v threadtime -t 2500 \
+      > "$QA_EVIDENCE_DIR/compatibility-application.log"
+    cat "$QA_EVIDENCE_DIR/compatibility-application.log" >&2
+    echo 'APPLICATION_FAILURE: Compatibility APK did not stay running after launch.' >&2
+    return 1
+  fi
+  capture_app_process_log compatibility
+  assert_no_application_crash "$QA_EVIDENCE_DIR/compatibility-application.log"
+  capture_performance_snapshot "compatibility-debug-${EXPECTED_ABI}"
+  printf 'Compatibility %s APK installed, package-verified, launched and remained healthy on API %s.\n' \
+    "$EXPECTED_ABI" "$("${ADB[@]}" shell getprop ro.build.version.sdk | tr -d '\r')"
+}
+
+case "$QA_PHASE" in
+  install)
+    verify_test_device
+    run_install_phase
+    ;;
+  launch)
+    verify_test_device
+    run_launch_phase
+    ;;
+  offline)
+    verify_test_device
+    run_offline_phase
+    ;;
+  compatibility)
+    verify_test_device
+    run_compatibility_phase
+    ;;
+  all)
+    verify_test_device
+    run_install_phase
+    run_launch_phase
+    run_offline_phase
+    run_compatibility_phase
+    ;;
+  *)
+    echo "Unknown Android emulator QA phase '$QA_PHASE'; expected install, launch, offline, compatibility, or all." >&2
+    exit 2
+    ;;
+esac
