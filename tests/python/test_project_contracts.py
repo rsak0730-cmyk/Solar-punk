@@ -167,6 +167,7 @@ class ProjectContractTests(unittest.TestCase):
         first_launch_at = emulator_test.index("\nlaunch_app\n", enable_talkback_at)
         self.assertLess(enable_talkback_at, first_launch_at)
         self.assertIn("uiautomator dump --compressed", emulator_test)
+        self.assertIn("sleep 12\ndismiss_android_startup_prompts", emulator_test)
         self.assertIn('tap_accessible_control "Save game"', emulator_test)
         self.assertIn('tap_accessible_control "Camera view"', emulator_test)
         self.assertIn('tap_accessible_control "Automation and Fishing management"', emulator_test)

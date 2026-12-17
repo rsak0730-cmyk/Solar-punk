@@ -286,6 +286,7 @@ enable_talkback
 "${ADB[@]}" logcat -c
 launch_app
 sleep 12
+dismiss_android_startup_prompts
 if ! tap_accessible_control "Save game"; then
   report_missing_save "TalkBack's runtime tree did not expose the Save game control."
   exit 1
