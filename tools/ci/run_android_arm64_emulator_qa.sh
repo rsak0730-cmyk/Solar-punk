@@ -96,12 +96,13 @@ if log_path.is_file():
             ).splitlines()
     if matching:
         marker_index = matching[-1]
-        excerpt = "\n".join(lines[max(0, marker_index - 5):marker_index + 6])
+        context_lines = 80 if sys.argv[2] == "boot_guest" else 5
+        excerpt = "\n".join(lines[max(0, marker_index - context_lines):marker_index + 6])
     elif timeout_lines:
         excerpt = timeout_lines[-1]
     else:
         excerpt = "\n".join(lines[-20:])
-    excerpt = excerpt[-4000:]
+    excerpt = excerpt[-12000:]
 
 if path.exists():
     # Preserve the earliest failure's stage, class, and message while enriching its evidence.

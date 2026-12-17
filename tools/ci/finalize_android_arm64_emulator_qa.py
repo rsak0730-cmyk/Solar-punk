@@ -318,10 +318,11 @@ def read_stage_log_excerpt(stage: str) -> str | None:
     ]
     if matching:
         index = matching[-1]
-        excerpt = "\n".join(lines[max(0, index - 5) : index + 6])
+        context_lines = 80 if stage == "boot_guest" else 5
+        excerpt = "\n".join(lines[max(0, index - context_lines) : index + 6])
     else:
         excerpt = "\n".join(lines[-20:])
-    excerpt = excerpt[-4000:]
+    excerpt = excerpt[-12000:]
     return excerpt or None
 
 

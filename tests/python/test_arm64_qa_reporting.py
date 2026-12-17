@@ -110,7 +110,7 @@ printf 'AvdId=%s\\n' "$name" > "$ANDROID_AVD_HOME/$name.avd/config.ini"
                 """#!/bin/sh
 if [ "$1" = start-server ]; then exit 0; fi
 if [ "$1" = devices ]; then
-  printf 'List of devices attached\\nemulator-5554 unauthorized transport_id:1\\n'
+  printf 'List of devices attached\\n'
   exit 0
 fi
 echo "Unexpected synthetic adb arguments: $*" >&2
@@ -122,8 +122,13 @@ exit 1
             fake_emulator = android_home / "emulator/emulator"
             fake_emulator.write_text(
                 """#!/bin/sh
-echo 'synthetic emulator remains alive for the ADB-state assertion' >&2
-exec sleep 3
+echo 'FATAL | Synthetic ARM64 emulator could not initialize its host hypervisor' >&2
+index=1
+while [ "$index" -le 12 ]; do
+  printf 'Synthetic boot diagnostic line %s\\n' "$index" >&2
+  index=$((index + 1))
+done
+sleep 3
 exit 17
 """,
                 encoding="utf-8",
@@ -162,11 +167,23 @@ exit 17
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("Original failure log excerpt", result.stdout)
             self.assertIn("%0A", result.stdout)
-            self.assertIn("unauthorized ADB transport", result.stdout)
-            failure = json.loads((evidence_dir / "failure.json").read_text(encoding="utf-8"))
+            self.assertIn(
+                "FATAL | Synthetic ARM64 emulator could not initialize its host hypervisor",
+                result.stdout,
+            )
+            failure = json.loads(
+                (evidence_dir / "failure.json").read_text(encoding="utf-8")
+            )
             self.assertEqual(failure["stage"], "boot_guest")
             self.assertEqual(failure["failure_class"], "infrastructure_failure")
-            self.assertIn("unauthorized ADB transport", failure["original_failure_excerpt"])
+            self.assertIn(
+                "FATAL | Synthetic ARM64 emulator could not initialize its host hypervisor",
+                failure["original_failure_excerpt"],
+            )
+            self.assertIn(
+                "Synthetic boot diagnostic line 12", failure["original_failure_excerpt"]
+            )
+            self.assertLessEqual(len(failure["original_failure_excerpt"]), 12000)
 
     def test_unstarted_stages_are_reported_without_claiming_acceptance(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -185,15 +202,22 @@ exit 17
             temp_root = Path(temp)
             logs = temp_root / "runner" / "evidence" / "logs"
             logs.mkdir(parents=True)
+            startup_lines = [
+                "Guest boot started.",
+                "FATAL | synthetic host hypervisor failure",
+                *(f"Synthetic startup detail {index}" for index in range(1, 13)),
+                "INFRASTRUCTURE_FAILURE: synthetic <boot> failure.",
+            ]
             (logs / "boot_guest.log").write_text(
-                "Guest boot started.\nINFRASTRUCTURE_FAILURE: synthetic <boot> failure.\n",
-                encoding="utf-8",
+                "\n".join(startup_lines) + "\n", encoding="utf-8"
             )
             summary = self.run_finalizer(temp_root, {"boot_guest": "failure"})
             step_summary = (temp_root / "step-summary.md").read_text(encoding="utf-8")
 
         excerpt = summary["primary_failure"]["original_failure_excerpt"]
         self.assertIn("synthetic <boot> failure", excerpt)
+        self.assertIn("FATAL | synthetic host hypervisor failure", excerpt)
+        self.assertIn("Synthetic startup detail 12", excerpt)
         self.assertIn("Bounded original failure-log excerpt", step_summary)
         self.assertIn("synthetic &lt;boot&gt; failure", step_summary)
         self.assertNotIn("synthetic <boot> failure", step_summary)
