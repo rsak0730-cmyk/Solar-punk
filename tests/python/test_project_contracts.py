@@ -258,6 +258,10 @@ class ProjectContractTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("workflow_call:", workflow)
+        dispatcher = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
+        self.assertIn("run_arm64_emulator_probe", dispatcher)
+        self.assertIn("uses: ./.github/workflows/m7-arm64-emulator-probe.yml", dispatcher)
         self.assertIn("runs-on: ubuntu-24.04-arm", workflow)
         self.assertIn("system-images;android-35;google_apis;arm64-v8a", workflow)
         self.assertIn("SOLARWORLD_ANDROID_EXPECTED_ABI: arm64-v8a", workflow)

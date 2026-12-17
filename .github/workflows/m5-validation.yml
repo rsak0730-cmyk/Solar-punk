@@ -10,6 +10,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_arm64_emulator_probe:
+        description: Run only the manual API 35 ARM64 Android-emulator QA workflow
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ concurrency:
 
 jobs:
   validate-and-export:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_arm64_emulator_probe != true }}
     name: Official Godot 4.8 M7 and Android debug APK
     permissions:
       contents: write
@@ -571,3 +577,8 @@ jobs:
           path: ${{ runner.temp }}/solarworld-android-performance-evidence/
           if-no-files-found: warn
           retention-days: 14
+
+  arm64-emulator-probe:
+    name: Hosted ARM64 Android emulator probe
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_arm64_emulator_probe == true }}
+    uses: ./.github/workflows/m7-arm64-emulator-probe.yml

@@ -2,6 +2,7 @@ name: M7 hosted ARM64 Android-emulator probe
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
