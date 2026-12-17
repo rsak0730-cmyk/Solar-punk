@@ -134,11 +134,11 @@ enable_talkback() {
 tap_at_coordinates() {
   local x="$1"
   local y="$2"
-  "${ADB[@]}" shell input tap "$x" "$y"
   if [[ "$("${ADB[@]}" shell settings get secure touch_exploration_enabled | tr -d '\r')" == "1" ]]; then
-    # Touch exploration focuses the node; Enter activates it without double-tap timeout races.
-    sleep 0.2
-    "${ADB[@]}" shell input keyevent KEYCODE_ENTER
+    # Keep TalkBack's explore-and-activate taps in one adb shell call and within its double-tap window.
+    "${ADB[@]}" shell "input tap $x $y; sleep 0.12; input tap $x $y"
+  else
+    "${ADB[@]}" shell input tap "$x" "$y"
   fi
 }
 
