@@ -136,8 +136,9 @@ tap_at_coordinates() {
   local y="$2"
   "${ADB[@]}" shell input tap "$x" "$y"
   if [[ "$("${ADB[@]}" shell settings get secure touch_exploration_enabled | tr -d '\r')" == "1" ]]; then
+    # Touch exploration focuses the node; Enter activates it without double-tap timeout races.
     sleep 0.2
-    "${ADB[@]}" shell input tap "$x" "$y"
+    "${ADB[@]}" shell input keyevent KEYCODE_ENTER
   fi
 }
 

@@ -166,6 +166,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertNotIn("pm list packages | tr -d '\\r' | grep -Fxq", emulator_test)
         self.assertIn("touch_exploration_enabled 1", emulator_test)
         self.assertIn("touch_exploration_enabled | tr -d", emulator_test)
+        self.assertIn("input keyevent KEYCODE_ENTER", emulator_test)
+        self.assertIn("double-tap timeout races", emulator_test)
         enable_talkback_at = emulator_test.index("\nenable_talkback\n")
         first_launch_at = emulator_test.index("\nlaunch_app\n", enable_talkback_at)
         self.assertLess(enable_talkback_at, first_launch_at)
