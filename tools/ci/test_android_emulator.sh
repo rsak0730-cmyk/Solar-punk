@@ -87,17 +87,31 @@ enable_talkback() {
   fi
   "${ADB[@]}" shell settings put secure enabled_accessibility_services "$TALKBACK_COMPONENT"
   "${ADB[@]}" shell settings put secure accessibility_enabled 1
-  "${ADB[@]}" shell settings put secure touch_exploration_enabled 1
   local enabled_services=""
+  local accessibility_enabled=""
   for _ in $(seq 1 30); do
     enabled_services="$("${ADB[@]}" shell settings get secure enabled_accessibility_services | tr -d '\r')"
-    if [[ "$enabled_services" == *"$TALKBACK_PACKAGE"* ]]; then
+    accessibility_enabled="$("${ADB[@]}" shell settings get secure accessibility_enabled | tr -d '\r')"
+    if [[ "$enabled_services" == *"$TALKBACK_PACKAGE"* && "$accessibility_enabled" == "1" ]]; then
       break
     fi
     sleep 1
   done
-  if [[ "$("${ADB[@]}" shell settings get secure accessibility_enabled | tr -d '\r')" != "1" \
-    || "$("${ADB[@]}" shell settings get secure touch_exploration_enabled | tr -d '\r')" != "1" \
+  local touch_exploration_enabled=""
+  for _ in $(seq 1 30); do
+    touch_exploration_enabled="$("${ADB[@]}" shell settings get secure touch_exploration_enabled | tr -d '\r')"
+    if [[ "$enabled_services" == *"$TALKBACK_PACKAGE"* \
+      && "$accessibility_enabled" == "1" \
+      && "$touch_exploration_enabled" == "1" ]]; then
+      break
+    fi
+    if [[ "$touch_exploration_enabled" != "1" ]]; then
+      "${ADB[@]}" shell settings put secure touch_exploration_enabled 1
+    fi
+    sleep 1
+  done
+  if [[ "$accessibility_enabled" != "1" \
+    || "$touch_exploration_enabled" != "1" \
     || "$enabled_services" != *"$TALKBACK_PACKAGE"* ]]; then
     "${ADB[@]}" shell dumpsys accessibility > "$RUNNER_TEMP/solarworld-accessibility-service.txt"
     cat "$RUNNER_TEMP/solarworld-accessibility-service.txt" >&2
