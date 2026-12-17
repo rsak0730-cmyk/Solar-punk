@@ -265,6 +265,25 @@ wait_for_camera_mode() {
   return 1
 }
 
+wait_for_automation_panel() {
+  local device_tree="/sdcard/solarworld-automation-panel.xml"
+  local host_tree="$RUNNER_TEMP/solarworld-automation-panel.xml"
+  for _ in $(seq 1 15); do
+    if "${ADB[@]}" shell uiautomator dump --compressed "$device_tree" >/dev/null 2>&1 \
+      && "${ADB[@]}" pull "$device_tree" "$host_tree" >/dev/null 2>&1 \
+      && grep -Eq 'Close Automation and Fishing management|Close automation and fishing panel' "$host_tree"; then
+      echo "TalkBack reports the Automation and Fishing panel as open."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "The TalkBack tree did not report the Automation and Fishing panel as open." >&2
+  if [[ -f "$host_tree" ]]; then
+    grep -oE 'Automation[^<]*|Close[^<]*' "$host_tree" | head -n 10 >&2 || true
+  fi
+  return 1
+}
+
 report_missing_save() {
   local reason="$1"
   echo "Save QA failed: $reason" >&2
@@ -405,7 +424,11 @@ PY
 launch_app
 sleep 8
 tap_accessible_control "Automation and Fishing management"
-sleep 2
+if ! wait_for_automation_panel; then
+  echo "The TalkBack launcher tap did not open the panel; retrying with the mapped F8 shortcut." >&2
+  "${ADB[@]}" shell input keyevent KEYCODE_F8
+  wait_for_automation_panel
+fi
 "${ADB[@]}" shell uiautomator dump --compressed /sdcard/solarworld-accessibility.xml
 "${ADB[@]}" pull /sdcard/solarworld-accessibility.xml \
   "$RUNNER_TEMP/solarworld-accessibility-tree.xml" >/dev/null

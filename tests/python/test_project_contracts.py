@@ -175,6 +175,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('wait_for_camera_mode "First person"', emulator_test)
         self.assertIn('wait_for_camera_mode "Third person"', emulator_test)
         self.assertIn('grep -Fq "Camera: $expected_mode" "$host_tree"', emulator_test)
+        self.assertIn("wait_for_automation_panel", emulator_test)
+        self.assertIn("retrying with the mapped F8 shortcut", emulator_test)
         self.assertIn('tap_accessible_control "Automation and Fishing management"', emulator_test)
         self.assertIn("Recent application warnings/errors for PID", emulator_test)
         self.assertIn("Visible Android accessibility labels after the save attempt", emulator_test)
