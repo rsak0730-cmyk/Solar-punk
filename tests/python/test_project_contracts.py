@@ -266,7 +266,7 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.run_arm64_emulator_probe != true }}", dispatcher)
         self.assertIn("'arm64-probe' || 'full-validation'", dispatcher)
         self.assertIn("uses: ./.github/workflows/m7-arm64-emulator-probe.yml", dispatcher)
-        self.assertIn("runs-on: macos-26", workflow)
+        self.assertIn("runs-on: macos-15", workflow)
         self.assertIn("brew install --quiet bash coreutils", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("timeout-minutes: 130", workflow)

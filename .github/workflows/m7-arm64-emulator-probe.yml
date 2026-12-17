@@ -15,7 +15,7 @@ concurrency:
 jobs:
   arm64-emulator:
     name: Staged ARM64 Android guest and offline app QA (API 35)
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 130
     env:
       ANDROID_SERIAL: emulator-5554
