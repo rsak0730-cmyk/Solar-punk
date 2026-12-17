@@ -89,6 +89,7 @@ class ProjectContractTests(unittest.TestCase):
             "tools/ci/capture_android_emulator_diagnostics.sh",
             "tools/ci/run_android_emulator_qa.sh",
             "tools/ci/test_android_emulator.sh",
+            "tools/ci/test_android_release_apk.sh",
             "tools/ci/verify_android_aab.sh",
             "docs/MILESTONE_7_AUTOMATION_AND_FISHING.md",
         )
@@ -111,10 +112,30 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("not parity claims", milestone)
         self.assertIn("Automation and Fishing", milestone)
         self.assertIn("ascending numeric priority", milestone)
+        self.assertIn("M7 source-requirement and feature-parity audit", milestone)
+        self.assertIn("AUT-01", milestone)
+        self.assertIn("AUT-02", milestone)
+        self.assertIn("FSH-01", milestone)
+        self.assertIn("current 1.4", milestone)
+
+    def test_release_apk_format_can_be_selected_without_changing_default_aab(self) -> None:
+        self.assertEqual(export_android.resolve_artifact_format("debug"), "apk")
+        self.assertEqual(export_android.resolve_artifact_format("release"), "aab")
+        self.assertEqual(export_android.resolve_artifact_format("release", "apk"), "apk")
+        self.assertEqual(export_android.PRESET_NAMES["apk"], "Android - ARM64 APK")
+        self.assertEqual(export_android.PRESET_NAMES["aab"], "Android - ARM64 AAB")
+        with self.assertRaises(ValueError):
+            export_android.resolve_artifact_format("release", "bundle")
 
     def test_android_compatibility_release_and_emulator_gates_are_wired(self) -> None:
         workflow = (ROOT / ".github/workflows/m5-validation.yml").read_text(encoding="utf-8")
         self.assertIn("run: bash tools/ci/run_android_emulator_qa.sh", workflow)
+        self.assertIn("release-x86-apk-export", workflow)
+        self.assertIn("--configuration release", workflow)
+        self.assertIn("--format apk", workflow)
+        self.assertIn("solarworld-mobile-x86_64-release.apk", workflow)
+        self.assertIn("solarworld-android-release-qa-aab-${{ github.sha }}", workflow)
+        self.assertIn("solarworld-android-release-qa-apk-${{ github.sha }}", workflow)
         self.assertIn("id: android_emulator", workflow)
         self.assertNotIn("reactivecircus/android-emulator-runner", workflow)
         self.assertIn("Export and verify the isolated Compatibility renderer APK", workflow)
@@ -134,7 +155,15 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("sys.boot_completed", emulator_setup)
         self.assertIn("stable_state", emulator_setup)
         self.assertIn("test_android_emulator.sh", emulator_setup)
+        self.assertIn("test_android_release_apk.sh", emulator_setup)
         self.assertIn("solarworld-ci-temporary-release.jks", workflow)
+        release_install = (ROOT / "tools/ci/test_android_release_apk.sh").read_text(encoding="utf-8")
+        self.assertIn('shell getprop ro.build.version.sdk', release_install)
+        self.assertIn('targetSdkVersion:', release_install)
+        self.assertIn('shell settings get global airplane_mode_on', release_install)
+        self.assertIn('shell pm uninstall "$PACKAGE_ID"', release_install)
+        self.assertIn('shell monkey -p "$PACKAGE_ID"', release_install)
+        self.assertIn('shell dumpsys activity activities', release_install)
         versions = (ROOT / "tools/versions.env").read_text(encoding="utf-8")
         self.assertIn("BUNDLETOOL_VERSION=1.18.3", versions)
         self.assertIn("BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29", versions)

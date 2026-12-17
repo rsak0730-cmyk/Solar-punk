@@ -1,42 +1,35 @@
-# M7 Automation & Fishing — Validation Handoff
+# M7 Automation & Fishing — Completion Report and Remaining Gates
 
-**Active branch:** `arena/426bb461-solar-punk`, based on `main` commit `0c14e8777b8b470557aa50ef6add98656f507c67`. The M7 UI code follow-up is `ba559ac9ecc52dcdd1238e582ac4539aecaafeec`; test-strengthening head is `21b175545cfda38c9dd817f48dba47e74e9fe61c`; M6 baseline is `d4aa8ebc54c3ec87f4b632980a8691f1339502cf`.
+## M7 decision
 
-## Current state
+**M7 is not complete as an end-to-end parity/release milestone.** The bounded SolarWorld automation/fishing prototype is implemented, and the official workflow now covers full M1–M7 regression plus Android release-package validation. Broader Phase 8 acceptance remains open because current-source catalogues/rules are incomplete, physical-device and actual assistive-technology acceptance is pending, offline/suspend/long-session requirements remain open, and production signing has not been configured. Do not start M8/Phase 9 until these gates are closed or explicitly descoped and M7 is accepted.
 
-The bounded M7 prototype integrates finite location-specific fishing, manual catches and powered Fishing Drone delivery, finite-source transport drones, filters/routes/scheduling, bounded cargo and Resource Depots, a powered finite-cistern sprinkler, island save/restore, and the HUD/F8 Automation panel. M1–M6 snapshots without M7 payloads restore with safe defaults. Follow-up device-ergonomics work adds larger touch targets, safe-area-aware HUD action placement, readable touch labels, mutually exclusive right-side panels, keyboard focus/escape handling, and accessible names/descriptions/label relationships/live status properties. New items, locations, loot, building IDs, visuals, route rules, ranges, schedules, capacities and sprinkler behavior remain provisional SolarWorld prototype content—not Solarpunk 1.4 parity claims. M8/Phase 9 and unrelated work remain out of scope.
+The current exact-head CI result and artifact links are available from the [official M7 validation workflow](https://github.com/rsak0730-cmyk/Solar-punk/actions/workflows/m5-validation.yml); the final handoff identifies the tested commit/run and direct artifact URLs. CI artifact names include the tested commit SHA.
 
-A first run on the follow-up UI commit, [49819163580](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49819163580), found two schedule `SpinBox` controls that had accessible names/descriptions but lacked keyboard focus. Both now explicitly use `FOCUS_ALL`; exact-head run [49819557368](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49819557368) passed on the corrected UI code. Test-only commit `21b175545cfda38c9dd817f48dba47e74e9fe61c` then tightened the focus assertions to require `FOCUS_ALL` for all interactive Automation/mobile controls. Exact-head run [49821772371](https://github.com/rsak0730-cmyk/Solar-punk/actions/runs/49821772371) passed the full official workflow:
+## Implemented bounded prototype
 
-- project validator, Python tests, GDScript formatter and linter;
-- official Godot 4.8-stable import and 120-frame main-scene smoke;
-- all eleven Godot suites, covering the existing M1–M6 regression set and M7 automation/fishing;
-- M5/M6/M7 capture and layout assertions;
-- Android debug APK export, archive/signature/package-ID/ABI verification, and upload.
+- Finite location-specific fishing, manual catches, powered Fishing Drone delivery, source-stock persistence and deterministic test tables.
+- Finite-source transport drones, filters/routes/intervals/priorities, bounded cargo, Resource Depots, power/range checks, atomic inventory movement and persisted task/flight state.
+- An original powered sprinkler that spends finite cistern water on one nearest eligible plot; it is not claimed as source-specific farmbot parity.
+- HUD/F8 Automation & Fishing panel, per-device draft retention, keyboard/gamepad focus, accessible names/descriptions and synthetic responsive/safe-area properties.
+- M1–M6 snapshot compatibility when M7 payloads are absent, plus restore preflight that rejects malformed data before live-state mutation.
 
-The verified Android artifact is `17011398337` (76,456,848 bytes), package ID `com.solarworld.game`, ABI `arm64-v8a`. Initial APK-export attempts hit Gradle dependency-resolution failures; an exact-head rerun passed without code changes. This is a CI debug APK, not a physical installation or release build.
+New item/location/loot/building IDs, schedules, values, ranges, capacities, visuals and sprinkler rules remain provisional SolarWorld prototype content—not Solarpunk 1.4 parity claims. The detailed source-to-implementation audit is in [`MILESTONE_7_AUTOMATION_AND_FISHING.md`](MILESTONE_7_AUTOMATION_AND_FISHING.md); the 51-row source register remains authoritative in [`FEATURE_PARITY_TRACKER.md`](FEATURE_PARITY_TRACKER.md).
 
-Locally, `tools/validate_project.py`, all 27 Python tests, `gdformat --check scripts tests/godot`, `gdlint scripts tests/godot`, `gdparse` on all eight changed GDScript files, and `git diff --check` passed. No local Godot executable, Android SDK/JDK, emulator, `adb`, or physical device is available; official CI supplied current engine and APK evidence.
+## Validation evidence to retain
 
-## Visual evidence boundary
+- The official Godot 4.8 workflow runs static project validation, Python tests, format/lint, import, 120-frame main-scene smoke, all eleven Godot suites (M1–M7 regression), and M5–M7 layout/capture assertions.
+- Android export checks include the ARM64 debug APK, Compatibility APK, x86_64 emulator APKs, the ARM64 release AAB, and an x86_64 release-mode QA APK. AAB and APK verifiers check archive/signature/package/ABI; the release APK also checks the target SDK and no-Internet-permission contract.
+- Android API 35 emulator QA runs the offline save/lifecycle/TalkBack assertions against the Mobile debug build, then installs/launches the Compatibility build offline and installs/launches the release-mode x86_64 QA APK offline, checking that its process and resumed activity remain healthy. The API 35 debug/Compatibility QA was already accepted on commit `ee92822f3917b37538f2b3fdb3a89cc3ae52a96a`; avoid a separate redundant rerun. The final exact-head workflow run is the authoritative check for this updated code; the completion handoff records its result and artifacts.
+- Release AAB/APK signatures use an ephemeral CI QA key that is deleted after the workflow step; those artifacts are not production/store-signed. The x86_64 release APK is an emulator-test build; the Android production-ABI candidate is the ARM64 AAB.
+- The tracked desktop/compact M7 screenshots remain the user-approved captures. Later CI-generated images are regression artifacts only unless separately reviewed.
 
-The tracked M7 desktop (1280×720) and compact (640×480) captures were approved by the user; do not repeat their visual review. Exact-head run 49821772371 generated new capture artifacts and passed the layout assertions, but those generated images were not published or reviewed. The approval applies only to the already tracked PNGs. Synthetic viewport assertions, Godot accessibility-property checks, and APK verification do not establish physical touch ergonomics, OS safe-area reporting, TalkBack/VoiceOver announcements, WCAG conformance, renderer compatibility, or device performance.
+## Remaining acceptance gates
 
-Six deterministic gameplay-test viewports (480×320, 640×360 with expanded margins, 640×480, 800×480, 1280×720, and 1920×1080) check 48-unit action targets, safe-area bounds and pairwise non-overlap. Panel/hud tests cover accessible property contracts, focus restoration, Escape-close and panel transitions. These are useful regressions, not device acceptance.
+1. **Physical Android:** real ARM64 installation/launch, touch and safe-area/cutout behavior, performance/memory, thermal/battery checks.
+2. **Accessibility:** TalkBack/VoiceOver or equivalent on a real device, announcement quality and usable focus/touch behavior. Automated property/tree assertions do not establish assistive-technology acceptance or WCAG conformance.
+3. **Source parity:** verify current 1.4 fishing locations/loot and drone/farm automation catalogues/rules from official current evidence or a declared reference build; keep AUT-01, AUT-02 and FSH-01 in progress until then.
+4. **Lifecycle and phase scope:** decide offline advancement and suspend/resume behavior; retain longer-session and fault-injection coverage; close broader Phase 8 requirements.
+5. **Release operations:** configure and protect the real production signing key/versioning and exercise the actual store/release process. CI QA signing is not production signing.
 
-## Open acceptance gates
-
-- Physical Android touch, cutout/safe-area, screen-reader/assistive-technology, performance, thermal and battery checks.
-- Compatibility-renderer build/device matrix and release AAB/signing.
-- Broader source-catalogue and feature-parity work; M7 prototype rules remain explicitly provisional.
-- Offline/suspend behavior, long-session/fault-injection coverage, and the broader Phase 8 requirements.
-
-No M7 parity row or roadmap phase is marked Complete. CI gates for this bounded code slice pass; the remaining items are real device/source/release acceptance gaps, not a current CI blocker. Do not infer sign-off for later screenshots or mark M7 complete without evidence for every required gate.
-
-## Relevant files
-
-- `scripts/automation/`, `scripts/fishing/`, `scripts/world/island_feature_services.gd`, `scripts/world/island_scene.gd` — runtime, lifecycle, simulation and persistence.
-- `scripts/ui/automation_management_panel.gd`, `scripts/ui/foundation_hud_accessibility.gd`, `scripts/ui/mobile_controls.gd` — Automation panel, HUD launcher behavior and touch/accessibility changes.
-- `tests/godot/test_automation_fishing.gd`, `tests/godot/automation_panel_draft_test.gd`, `tests/godot/test_player_gameplay.gd`, `tests/godot/capture_m7_automation_panel.gd` — runtime, accessibility/focus, synthetic mobile layout and screenshot assertions.
-- `tools/validate_project.py`, `tests/python/`, `.github/workflows/m5-validation.yml`, `tools/ci/verify_android_apk.sh` — static, official engine and APK validation.
-- `docs/MILESTONE_7_AUTOMATION_AND_FISHING.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/FEATURE_PARITY_TRACKER.md`, `docs/CURRENT_PROJECT_STATE.md` — scope, evidence boundaries and status.
+The release/package emulator workflow is useful CI evidence, not a physical-device sign-off. No parity row or roadmap phase is marked Complete from this bounded prototype. M8/Phase 9 remains out of scope until M7's completion decision changes.

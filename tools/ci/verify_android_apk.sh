@@ -15,7 +15,7 @@ aapt="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
 apksigner="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
 
 if [[ ! -s "$apk" ]]; then
-  echo "Expected Android debug APK was not created: $apk" >&2
+  echo "Expected Android APK was not created: $apk" >&2
   exit 1
 fi
 for tool in "$aapt" "$apksigner"; do

@@ -188,3 +188,4 @@ fi
 "$ADB_BIN" -s "$SERIAL" shell settings put global animator_duration_scale 0.0
 
 bash "$ROOT/tools/ci/test_android_emulator.sh"
+bash "$ROOT/tools/ci/test_android_release_apk.sh"

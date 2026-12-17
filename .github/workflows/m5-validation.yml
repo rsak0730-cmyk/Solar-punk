@@ -475,6 +475,34 @@ jobs:
           bash tools/ci/run_with_diagnostics.sh release-aab-verification \
             bash tools/ci/verify_android_aab.sh \
               build/android/solarworld-mobile-release.aab
+          bash tools/ci/run_with_diagnostics.sh release-x86-apk-export \
+            python3 tools/export_android.py \
+              --renderer mobile \
+              --configuration release \
+              --format apk \
+              --abi x86_64 \
+              --godot "$GODOT_BIN"
+          bash tools/ci/run_with_diagnostics.sh release-x86-apk-verification \
+            bash tools/ci/verify_android_apk.sh \
+              build/android/solarworld-mobile-x86_64-release.apk x86_64
+
+      - name: Upload verified QA release Android App Bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-android-release-qa-aab-${{ github.sha }}
+          path: build/android/solarworld-mobile-release.aab
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload verified x86_64 release QA APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solarworld-android-release-qa-apk-${{ github.sha }}
+          path: build/android/solarworld-mobile-x86_64-release.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
 
       - name: Enable KVM permissions when exposed by the hosted runner
         run: |
@@ -493,7 +521,7 @@ jobs:
             echo 'This standard hosted runner exposes no /dev/kvm; the emulator action will use its software fallback.'
           fi
 
-      - name: Install and exercise both APKs offline on Android API 35
+      - name: Install and exercise debug, Compatibility, and release QA APKs offline on Android API 35
         id: android_emulator
         timeout-minutes: 30
         run: bash tools/ci/run_android_emulator_qa.sh
