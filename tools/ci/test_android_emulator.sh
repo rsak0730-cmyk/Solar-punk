@@ -446,16 +446,16 @@ values = [
 ]
 required = (
     "Automation and Fishing management",
+    "Automation management controls",
     "Close automation and fishing panel",
-    "Task interval in seconds",
-    "Task priority",
-    "Save route and schedule",
+    "Select an automation device",
+    "No automation device is available on this island.",
 )
 missing = [label for label in required if not any(label in value for value in values)]
 if missing:
     print("Android accessibility tree values:", values)
     raise SystemExit(f"TalkBack-facing controls are absent from the runtime tree: {missing}")
-print("TalkBack service exposed the M7 Automation panel and all tested control names in Android's runtime accessibility tree.")
+print("TalkBack exposed the M7 Automation panel, device selector, close action, and empty-island status in Android's runtime accessibility tree.")
 print("Runtime node labels:", " | ".join(values))
 PY
 

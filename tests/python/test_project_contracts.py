@@ -178,6 +178,8 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("wait_for_automation_panel", emulator_test)
         self.assertIn("retrying with the mapped F8 shortcut", emulator_test)
         self.assertIn('tap_accessible_control "Automation and Fishing management"', emulator_test)
+        self.assertIn('"Select an automation device"', emulator_test)
+        self.assertIn('"No automation device is available on this island."', emulator_test)
         self.assertIn("Recent application warnings/errors for PID", emulator_test)
         self.assertIn("Visible Android accessibility labels after the save attempt", emulator_test)
         self.assertIn("the accessible Save game control was activated, but slot_01.json did not appear.", emulator_test)
